@@ -28,6 +28,7 @@ struct ShowAdsAndAppFunctionalityView: View {
                             .font(.largeTitle.bold())
                         Spacer()
                     }
+                    //take medication app
 
                     AppCardView(
                         imageName: "takemedication",
@@ -36,7 +37,8 @@ struct ShowAdsAndAppFunctionalityView: View {
                         appURL: "https://apps.apple.com/id/app/take-medication/id6736924598"
                     )
                     CustomDivider()
-
+                    
+                    //blink screen time app
                     AppCardView(
                         imageName: "BST",
                         appName: "Blink Screen Time",
