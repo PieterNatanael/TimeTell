@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var showAdsAndAppFunctionality: Bool = false
     
     // Create a logger instance for structured logging
+    
     private let logger = Logger(subsystem: "com.PieterNatanael.TimeTalk", category: "ContentView")
 
     // MARK: - View Body
@@ -44,6 +45,8 @@ struct ContentView: View {
                         logger.log("\(timerManager.isTimerRunning ? "Pause" : "Start") button tapped")
                         timerManager.isTimerRunning ? timerManager.pauseTimer() : timerManager.startTimer()
                     })
+                    
+                    //timer button to reset
                     TimerButton(label: "Reset", action: {
                         logger.log("Reset button tapped")
                         timerManager.resetTimer()
