@@ -40,6 +40,8 @@ struct ContentView: View {
                 Text(String(format: "%02d:%02d", timerManager.minutes, timerManager.seconds))
                     .font(.system(size: 99))
                     .padding()
+                
+                // timer button stop and start
                 VStack {
                     TimerButton(label: timerManager.isTimerRunning ? "Pause" : "Start", action: {
                         logger.log("\(timerManager.isTimerRunning ? "Pause" : "Start") button tapped")
