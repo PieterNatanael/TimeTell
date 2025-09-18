@@ -19,6 +19,7 @@ struct ContentView: View {
 
     // MARK: - View Body
     var body: some View {
+        //bg color blue
         ZStack {
             LinearGradient(colors: [Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)), .clear], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
