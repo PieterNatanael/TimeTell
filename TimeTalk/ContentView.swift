@@ -11,12 +11,16 @@ struct ContentView: View {
 
     @StateObject private var timerManager = TimerManager()
     @EnvironmentObject var subscriptionManager: SubscriptionManager
+    @EnvironmentObject private var notes: WorryViewModel
     @CurrentTheme private var theme
     @CurrentClockFace private var clockFace
 
     @State private var ringProgress: Double = 0
     @State private var showSupport = false
     @State private var showTipLine = false
+    /// Length of the session just stopped, offered as "Save to Notes".
+    @State private var lastSession: Int?
+    @State private var savedToNotes = false
 
     // MARK: - Body
 
@@ -123,6 +127,7 @@ struct ContentView: View {
             }
 
             // Fixed height so the layout doesn't jump when Stop appears.
+            // After Stop, the same spot offers to save the session as a note.
             ZStack {
                 if timerManager.isTimerRunning || timerManager.isPaused {
                     Button("Stop", action: stop)
@@ -133,6 +138,21 @@ struct ContentView: View {
                         .background(Color.red.opacity(0.85))
                         .cornerRadius(18)
                         .accessibilityHint("Ends the session and resets the time")
+                } else if let seconds = lastSession {
+                    Button {
+                        saveSession(seconds)
+                    } label: {
+                        Label(savedToNotes ? "Saved to Notes" : "Save \(TimerManager.displayString(for: seconds)) to Notes",
+                              systemImage: savedToNotes ? "checkmark" : "square.and.pencil")
+                            .font(.subheadline.bold())
+                            .foregroundColor(theme.buttonText)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 8)
+                            .background(theme.buttonFill.opacity(0.9))
+                            .cornerRadius(18)
+                    }
+                    .disabled(savedToNotes)
+                    .transition(.opacity)
                 }
             }
             .frame(height: 40)
@@ -152,6 +172,7 @@ struct ContentView: View {
             timerManager.startTimer()
         } else {
             showTipLine = false
+            lastSession = nil
             timerManager.resetTimer()   // clears a timer stopped by the safety limit
             timerManager.startTimer()
         }
@@ -162,7 +183,23 @@ struct ContentView: View {
         timerManager.resetTimer()
         withAnimation {
             showTipLine = GoodMoments.shouldMentionSupport(afterSessionSeconds: sessionSeconds)
+            savedToNotes = false
+            lastSession = sessionSeconds >= Self.minimumSessionToSave ? sessionSeconds : nil
         }
+    }
+
+    /// Very short sessions (an accidental Start) aren't worth a note.
+    static let minimumSessionToSave = 10
+
+    /// Adds "TimeTell session: 12:34" to the Notes tab.
+    private func saveSession(_ seconds: Int) {
+        guard notes.addNote(Self.sessionNoteText(for: seconds)) else { return }
+        withAnimation { savedToNotes = true }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    static func sessionNoteText(for seconds: Int) -> String {
+        "TimeTell session: \(TimerManager.displayString(for: seconds))"
     }
 
     private var accessibilityTime: String {

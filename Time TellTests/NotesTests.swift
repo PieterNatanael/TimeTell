@@ -90,6 +90,47 @@ final class NotesTests: XCTestCase {
         XCTAssertEqual(WorryViewModel(defaults: defaults).notes.map(\.text), ["a", "b", "c"], "undo is saved")
     }
 
+    func testNewestFirstAndDoneNotesInTheirOwnList() {
+        let model = WorryViewModel(defaults: defaults)
+        ["oldest", "middle", "newest"].forEach { model.addNote($0) }
+        // Give them distinct dates (they were all added "now").
+        let base = Date().addingTimeInterval(-3_600)
+        let json = try! JSONEncoder().encode(model.notes.enumerated().map { offset, note -> Worry in
+            var copy = Worry(text: note.text, timestamp: base.addingTimeInterval(Double(offset) * 60))
+            copy.realized = note.text == "middle"
+            return copy
+        })
+        defaults.set(json, forKey: "SavedWorries")
+        let reloaded = WorryViewModel(defaults: defaults)
+
+        XCTAssertEqual(reloaded.openNotes.map(\.text), ["newest", "oldest"])
+        XCTAssertEqual(reloaded.doneNotes.map(\.text), ["middle"])
+
+        reloaded.toggleRealized(for: reloaded.doneNotes[0])
+        XCTAssertEqual(reloaded.openNotes.map(\.text), ["newest", "middle", "oldest"])
+        XCTAssertTrue(reloaded.doneNotes.isEmpty)
+    }
+
+    func testEditingKeepsIdAndDateAndIgnoresBlankText() throws {
+        let model = WorryViewModel(defaults: defaults)
+        model.addNote("Run 5 km")
+        let original = try XCTUnwrap(model.notes.first)
+
+        XCTAssertTrue(model.updateText(of: original, to: "  Run 10 km \n"))
+        let edited = try XCTUnwrap(WorryViewModel(defaults: defaults).notes.first)
+        XCTAssertEqual(edited.text, "Run 10 km")
+        XCTAssertEqual(edited.id, original.id)
+        XCTAssertEqual(edited.timestamp, original.timestamp)
+
+        XCTAssertFalse(model.updateText(of: original, to: "   "))
+        XCTAssertEqual(model.notes.first?.text, "Run 10 km")
+    }
+
+    func testSessionNoteText() {
+        XCTAssertEqual(ContentView.sessionNoteText(for: 754), "TimeTell session: 12:34")
+        XCTAssertEqual(ContentView.sessionNoteText(for: 3_725), "TimeTell session: 1:02:05")
+    }
+
     func testUndoExpiresOnlyForItsOwnNote() {
         let model = WorryViewModel(defaults: defaults)
         ["a", "b"].forEach { model.addNote($0) }

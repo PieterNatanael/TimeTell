@@ -13,7 +13,7 @@ import Foundation
 /// Model representing a single note entry.
 struct Worry: Identifiable, Codable, Equatable {
     let id: UUID
-    let text: String
+    var text: String
     var realized: Bool
     let timestamp: Date
 

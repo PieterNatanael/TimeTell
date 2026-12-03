@@ -10,6 +10,8 @@ import UIKit
 
 struct MainAppView: View {
     @State private var selectedTab = 0
+    /// Shared by the Notes tab and the TimeTell tab ("Save to Notes").
+    @StateObject private var notes = WorryViewModel()
     @CurrentTheme private var theme
     @EnvironmentObject private var subscriptionManager: SubscriptionManager
     @Environment(\.scenePhase) private var scenePhase
@@ -37,6 +39,7 @@ struct MainAppView: View {
                 }
                 .tag(2)
         }
+        .environmentObject(notes)
         .preferredColorScheme(theme.colorScheme)
         .onAppear {
             applyTabBarAppearance(for: theme)

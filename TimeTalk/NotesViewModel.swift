@@ -8,7 +8,8 @@
 import Foundation
 
 /// Manages note data: loading, saving, and mutations.
-/// NotesView reads `notes` and calls mutating functions here.
+/// One instance is shared by the Notes tab and the TimeTell tab
+/// (which can save a finished session as a note).
 final class WorryViewModel: ObservableObject {
 
     /// A deleted note, kept for a few seconds so it can be undone.
@@ -26,6 +27,18 @@ final class WorryViewModel: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         load()
+    }
+
+    // MARK: - Lists
+
+    /// Notes not done yet, newest first.
+    var openNotes: [Worry] {
+        notes.filter { !$0.realized }.sorted { $0.timestamp > $1.timestamp }
+    }
+
+    /// Done notes, newest first. Shown in their own section below the open ones.
+    var doneNotes: [Worry] {
+        notes.filter(\.realized).sorted { $0.timestamp > $1.timestamp }
     }
 
     // MARK: - Mutations
@@ -62,6 +75,17 @@ final class WorryViewModel: ObservableObject {
     /// Forgets the deleted note once its Undo has timed out.
     func clearUndo(for id: UUID) {
         if recentlyDeleted?.note.id == id { recentlyDeleted = nil }
+    }
+
+    /// Changes a note's text; blank text is ignored. The date stays the date it was added.
+    @discardableResult
+    func updateText(of note: Worry, to text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let index = notes.firstIndex(where: { $0.id == note.id }) else { return false }
+        notes[index].text = trimmed
+        save()
+        return true
     }
 
     func toggleRealized(for note: Worry) {
