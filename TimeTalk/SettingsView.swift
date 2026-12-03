@@ -18,8 +18,8 @@ struct SettingsView: View {
     @State private var showSupport = false
     @State private var showManageSubscriptions = false
 
-    private let privacyURL = URL(string: "https://github.com/PieterNatanael/TimeTell/blob/main/README.md")!
-    private let termsURL   = URL(string: "https://github.com/PieterNatanael/TimeTell/blob/main/TERMS.md")!
+    private let privacyURL = TimeTellLinks.privacy
+    private let termsURL   = TimeTellLinks.terms
 
     @Environment(\.openURL) private var openURL
     @State private var showEmailCopied = false
@@ -330,6 +330,8 @@ enum TimeTellLinks {
     static let appID = 6479016269
     static let appStore = URL(string: "https://apps.apple.com/app/id\(appID)")!
     static let writeReview = URL(string: "https://apps.apple.com/app/id\(appID)?action=write-review")!
+    static let privacy = URL(string: "https://gogoodmood.com/apps/en/timetell/privacy/")!
+    static let terms = URL(string: "https://gogoodmood.com/apps/en/timetell/terms/")!
 }
 
 /// "Send feedback" opens an email with the app and device details filled

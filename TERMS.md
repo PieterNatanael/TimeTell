@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is at https://gogoodmood.com/apps/en/timetell/terms/
+
  TimeTell – Terms of Use
 
 _Last updated: April 28, 2026_

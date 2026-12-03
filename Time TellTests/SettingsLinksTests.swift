@@ -28,6 +28,11 @@ final class SettingsLinksTests: XCTestCase {
                        "https://apps.apple.com/app/id6479016269?action=write-review")
     }
 
+    func testPrivacyAndTermsAreOnTheWebsite() {
+        XCTAssertEqual(TimeTellLinks.privacy.absoluteString, "https://gogoodmood.com/apps/en/timetell/privacy/")
+        XCTAssertEqual(TimeTellLinks.terms.absoluteString, "https://gogoodmood.com/apps/en/timetell/terms/")
+    }
+
     func testMoreFromUsListsOnlySOSLightAndLBCWithIcons() {
         XCTAssertEqual(MoreApp.all.map(\.id), [6504213303, 6496689003])
         for app in MoreApp.all {

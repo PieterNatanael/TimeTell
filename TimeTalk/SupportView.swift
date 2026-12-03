@@ -14,8 +14,8 @@ struct SupportView: View {
     @CurrentTheme private var theme
     @Environment(\.dismiss) private var dismiss
 
-    private let privacyURL = URL(string: "https://github.com/PieterNatanael/TimeTell/blob/main/README.md")!
-    private let termsURL   = URL(string: "https://github.com/PieterNatanael/TimeTell/blob/main/TERMS.md")!
+    private let privacyURL = TimeTellLinks.privacy
+    private let termsURL   = TimeTellLinks.terms
 
     /// Names for the three tips, smallest first.
     private let tipNames = ["Tick", "Bell", "Clock Tower"]

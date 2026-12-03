@@ -1,3 +1,5 @@
+> **This page has moved.** The current version is at https://gogoodmood.com/apps/en/timetell/privacy/
+
 TimeTell – Privacy Policy
 
 _Last updated: April 28, 2026_
