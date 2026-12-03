@@ -22,6 +22,13 @@ struct IntervalTimerView: View {
     @AppStorage("Chime.rounds") private var rounds = 0
     static let maxRounds = 99
 
+    // Work & Rest mode, with its own remembered lengths.
+    @AppStorage("Chime.workRest") private var workRest = false
+    @AppStorage("Chime.work") private var workSeconds = 40
+    @AppStorage("Chime.rest") private var restSeconds = 20
+    /// Which part the wheels set in Work & Rest mode.
+    @State private var editingRest = false
+
     @State private var showSupport = false
     @State private var showTipLine = false
     /// "12 chimes · 6:00", shown for a few seconds after a session.
@@ -37,7 +44,23 @@ struct IntervalTimerView: View {
         ("25 min",25,  0),
     ]
 
+    /// Work and rest seconds: short workouts, then focus blocks.
+    private let workRestPresets: [(work: Int, rest: Int)] = [
+        (20, 10), (30, 15), (40, 20),
+        (45, 15), (60, 30), (25 * 60, 5 * 60),
+    ]
+
     private var totalSeconds: Int { selectedMinutes * 60 + selectedSeconds }
+
+    /// What Start will run.
+    private var plan: ChimePlan {
+        workRest ? ChimePlan(work: workSeconds, rest: restSeconds) : ChimePlan(work: totalSeconds)
+    }
+
+    private var planIsValid: Bool {
+        plan.work >= IntervalTimerManager.minimumInterval
+            && (!plan.isWorkRest || plan.rest >= IntervalTimerManager.minimumInterval)
+    }
     private var isActive: Bool { manager.isRunning || manager.isPaused }
 
     // MARK: - Body
@@ -94,51 +117,60 @@ struct IntervalTimerView: View {
         }
     }
 
-    // MARK: - Setup View (pickers + presets)
+    // MARK: - Setup View (mode, presets, pickers, rounds)
 
     private var setupView: some View {
-        VStack(spacing: 20) {
-            // Preset grid
+        VStack(spacing: 14) {
+            modeSwitch
+
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 12) {
-                ForEach(presets, id: \.label) { preset in
-                    Button {
-                        selectedMinutes = preset.minutes
-                        selectedSeconds = preset.seconds
-                    } label: {
-                        Text(preset.label)
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(isSelected(preset) ? theme.buttonFill : Color.white.opacity(0.2))
-                            .foregroundColor(isSelected(preset) ? theme.buttonText : .white)
-                            .cornerRadius(12)
+                if workRest {
+                    ForEach(workRestPresets, id: \.work) { preset in
+                        presetButton(label: "\(Self.shortLabel(preset.work)) / \(Self.shortLabel(preset.rest))",
+                                     selected: workSeconds == preset.work && restSeconds == preset.rest) {
+                            workSeconds = preset.work
+                            restSeconds = preset.rest
+                        }
+                        .accessibilityLabel("\(Self.shortLabel(preset.work)) work, \(Self.shortLabel(preset.rest)) rest")
+                    }
+                } else {
+                    ForEach(presets, id: \.label) { preset in
+                        presetButton(label: preset.label,
+                                     selected: selectedMinutes == preset.minutes && selectedSeconds == preset.seconds) {
+                            selectedMinutes = preset.minutes
+                            selectedSeconds = preset.seconds
+                        }
                     }
                 }
             }
             .padding(.horizontal)
 
             // Custom pickers
-            VStack(spacing: 4) {
-                Text("Or set custom interval")
-                    .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.7))
+            VStack(spacing: 6) {
+                if workRest {
+                    partSwitch
+                } else {
+                    Text("Or set custom interval")
+                        .font(.subheadline)
+                        .foregroundColor(.white.opacity(0.7))
+                }
 
                 HStack(spacing: 0) {
-                    Picker("Minutes", selection: $selectedMinutes) {
+                    Picker("Minutes", selection: minutesBinding) {
                         ForEach(0..<60) { m in Text("\(m) min").tag(m) }
                     }
                     .pickerStyle(.wheel)
                     .frame(maxWidth: .infinity)
                     .clipped()
 
-                    Picker("Seconds", selection: $selectedSeconds) {
+                    Picker("Seconds", selection: secondsBinding) {
                         ForEach(0..<60) { s in Text("\(s) sec").tag(s) }
                     }
                     .pickerStyle(.wheel)
                     .frame(maxWidth: .infinity)
                     .clipped()
                 }
-                .frame(height: 130)
+                .frame(height: 120)
                 // White numbers on the colored background.
                 .environment(\.colorScheme, .dark)
                 .background(Color.white.opacity(0.15))
@@ -147,15 +179,83 @@ struct IntervalTimerView: View {
             }
 
             roundsRow
+        }
+        .padding(.top, 4)
+    }
 
-            // Validation hint
-            if totalSeconds < IntervalTimerManager.minimumInterval {
-                Text("Minimum interval is 5 seconds")
-                    .font(.caption)
-                    .foregroundColor(.white.opacity(0.6))
+    private func presetButton(label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(selected ? theme.buttonFill : Color.white.opacity(0.2))
+                .foregroundColor(selected ? theme.buttonText : .white)
+                .cornerRadius(12)
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// Interval or Work & Rest.
+    private var modeSwitch: some View {
+        segmented([("Interval", !workRest, { workRest = false }),
+                   ("Work & Rest", workRest, { workRest = true })])
+            .padding(.horizontal)
+    }
+
+    /// Which part the wheels set: "Work 0:40 | Rest 0:20".
+    private var partSwitch: some View {
+        segmented([("Work \(ChimeSessionSummary.duration(workSeconds))", !editingRest, { editingRest = false }),
+                   ("Rest \(ChimeSessionSummary.duration(restSeconds))", editingRest, { editingRest = true })],
+                  font: .subheadline.bold().monospacedDigit())
+            .padding(.horizontal)
+    }
+
+    private func segmented(_ items: [(title: String, selected: Bool, action: () -> Void)],
+                           font: Font = .subheadline.bold()) -> some View {
+        HStack(spacing: 4) {
+            ForEach(items, id: \.title) { item in
+                Button(action: item.action) {
+                    Text(item.title)
+                        .font(font)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .background(item.selected ? theme.buttonFill : Color.clear)
+                        .foregroundColor(item.selected ? theme.buttonText : .white)
+                        .clipShape(Capsule())
+                }
+                .accessibilityAddTraits(item.selected ? .isSelected : [])
             }
         }
-        .padding(.top, 8)
+        .padding(3)
+        .background(Color.white.opacity(0.15))
+        .clipShape(Capsule())
+    }
+
+    /// The wheels set the interval, or the work or rest part.
+    private var minutesBinding: Binding<Int> {
+        guard workRest else { return $selectedMinutes }
+        let part = editingRest ? $restSeconds : $workSeconds
+        return Binding(get: { part.wrappedValue / 60 },
+                       set: { part.wrappedValue = $0 * 60 + part.wrappedValue % 60 })
+    }
+
+    private var secondsBinding: Binding<Int> {
+        guard workRest else { return $selectedSeconds }
+        let part = editingRest ? $restSeconds : $workSeconds
+        return Binding(get: { part.wrappedValue % 60 },
+                       set: { part.wrappedValue = part.wrappedValue / 60 * 60 + $0 })
+    }
+
+    /// "20s", "1m", "1m 30s", "25m"
+    static func shortLabel(_ seconds: Int) -> String {
+        let m = seconds / 60, s = seconds % 60
+        if m == 0 { return "\(s)s" }
+        return s == 0 ? "\(m)m" : "\(m)m \(s)s"
     }
 
     /// "Rounds: No limit" or a number; the session ends by itself after them.
@@ -164,11 +264,11 @@ struct IntervalTimerView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Label("Rounds", systemImage: "repeat")
                     .font(.headline)
-                Text(rounds == 0
-                     ? "Until you stop"
-                     : "Ends after \(ChimeSessionSummary.duration(rounds * totalSeconds))")
+                Text(roundsDetail)
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.7))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             Spacer()
             roundButton("minus", label: "Fewer rounds", enabled: rounds > 0) { rounds -= 1 }
@@ -188,6 +288,14 @@ struct IntervalTimerView: View {
         .accessibilityValue(rounds == 0 ? "No limit" : "\(rounds) rounds")
     }
 
+    private var roundsDetail: String {
+        if !planIsValid {
+            return plan.isWorkRest ? "Work and rest need 5 seconds or more" : "Minimum interval is 5 seconds"
+        }
+        if rounds == 0 { return "Until you stop" }
+        return "Ends after \(ChimeSessionSummary.duration(plan.seconds(forRounds: rounds)))"
+    }
+
     private func roundButton(_ icon: String, label: String, enabled: Bool,
                              action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -200,10 +308,6 @@ struct IntervalTimerView: View {
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.5)
         .accessibilityLabel(label)
-    }
-
-    private func isSelected(_ preset: (label: String, minutes: Int, seconds: Int)) -> Bool {
-        selectedMinutes == preset.minutes && selectedSeconds == preset.seconds
     }
 
     // MARK: - Running View (countdown ring)
@@ -227,9 +331,7 @@ struct IntervalTimerView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            Text(manager.isPaused
-                 ? "Paused · tap to resume"
-                 : "Chimes every \(intervalLabel(manager.intervalSeconds))")
+            Text(manager.isPaused ? "Paused · tap to resume" : runningDetail)
                 .font(.subheadline)
                 .foregroundColor(.white.opacity(manager.isPaused ? 0.85 : 0.6))
         }
@@ -237,9 +339,20 @@ struct IntervalTimerView: View {
         .animation(.easeInOut(duration: 0.2), value: manager.isPaused)
     }
 
+    /// "Chimes every 30s", or what comes next in Work & Rest.
+    private var runningDetail: String {
+        let plan = manager.plan
+        guard plan.isWorkRest else { return "Chimes every \(intervalLabel(manager.intervalSeconds))" }
+        if manager.isResting { return "Next: work \(intervalLabel(plan.work))" }
+        let round = manager.intervalCount / 2 + 1
+        if manager.totalRounds > 0 && round >= manager.totalRounds { return "Last round" }
+        return "Next: rest \(intervalLabel(plan.rest))"
+    }
+
     private var ringProgress: Double {
-        guard manager.intervalSeconds > 0 else { return 1 }
-        return Double(manager.secondsRemaining) / Double(manager.intervalSeconds)
+        let length = manager.currentPartLength
+        guard length > 0 else { return 1 }
+        return Double(manager.secondsRemaining) / Double(length)
     }
 
     private var countdownText: String {
@@ -259,7 +372,7 @@ struct IntervalTimerView: View {
     // MARK: - Actions
 
     private var canStart: Bool {
-        isActive || totalSeconds >= IntervalTimerManager.minimumInterval
+        isActive || planIsValid
     }
 
     private func startOrStop() {
@@ -268,7 +381,8 @@ struct IntervalTimerView: View {
         } else {
             showTipLine = false
             summary = nil
-            manager.intervalSeconds = totalSeconds
+            manager.intervalSeconds = plan.work
+            manager.restSeconds = plan.rest
             manager.totalRounds = rounds
             manager.start()
         }

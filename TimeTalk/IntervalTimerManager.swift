@@ -9,6 +9,11 @@
 //  rounds ("Round 4", "Last round", "All 8 rounds done"). It can be paused
 //  and resumed.
 //
+//  Work & Rest mode alternates two lengths (`intervalSeconds` of work, then
+//  `restSeconds` of rest) and says "Rest" and "Work" at each change. One
+//  round is a work part plus its rest; the rest after the last round is
+//  skipped, so the session ends when the last work part does.
+//
 //  Like the TimeTell tab, time is measured from the start date, not by
 //  counting ticks, so it stays right if iOS delays ticks or briefly suspends
 //  the app. A silent audio loop keeps the app running in the background; it
@@ -35,12 +40,14 @@ final class IntervalTimerManager: ObservableObject {
     @Published private(set) var isRunning = false
     /// Stopped part-way through a session; Resume carries on.
     @Published private(set) var isPaused = false
-    /// Length of one interval. Set it before `start()`.
+    /// Length of one interval (the work part in Work & Rest). Set it before `start()`.
     @Published var intervalSeconds: Int = 30 {
         didSet { if !isRunning && !isPaused { secondsRemaining = intervalSeconds } }
     }
     @Published private(set) var secondsRemaining: Int = 30
-    /// Chimes so far in this session.
+    /// Rest part in Work & Rest mode; 0 = plain intervals. Set it before `start()`.
+    var restSeconds: Int = 0
+    /// Chimes so far in this session (parts completed, in Work & Rest).
     @Published private(set) var intervalCount: Int = 0
     /// Whole seconds since Start, not counting pauses.
     @Published private(set) var elapsed: Int = 0
@@ -91,7 +98,8 @@ final class IntervalTimerManager: ObservableObject {
 
     /// Starts a new session from zero.
     func start() {
-        guard !isRunning, intervalSeconds >= Self.minimumInterval else { return }
+        guard !isRunning, intervalSeconds >= Self.minimumInterval,
+              restSeconds == 0 || restSeconds >= Self.minimumInterval else { return }
         stop()
         run()
     }
@@ -119,7 +127,8 @@ final class IntervalTimerManager: ObservableObject {
     @discardableResult
     func end() -> ChimeSessionSummary? {
         let summary = intervalCount > 0
-            ? ChimeSessionSummary(chimes: intervalCount, seconds: elapsed, rounds: totalRounds, completed: false)
+            ? ChimeSessionSummary(chimes: plan.roundsDone(afterParts: intervalCount), seconds: elapsed,
+                                  rounds: totalRounds, completed: false, workRest: plan.isWorkRest)
             : nil
         stop()
         return summary
@@ -159,20 +168,21 @@ final class IntervalTimerManager: ObservableObject {
         let total = Int(accumulated + now().timeIntervalSince(startDate))
         if total != elapsed { elapsed = total }
 
-        let remaining = intervalSeconds - total % intervalSeconds
-        if remaining != secondsRemaining { secondsRemaining = remaining }
-
-        let count = total / intervalSeconds
-        if totalRounds > 0 && count >= totalRounds {
+        let plan = self.plan
+        if totalRounds > 0 && total >= plan.seconds(forRounds: totalRounds) {
             finish()
             return
         }
+        let position = plan.position(at: total)
+        if position.remaining != secondsRemaining { secondsRemaining = position.remaining }
+
+        let count = position.partsDone
         if count > intervalCount {
             intervalCount = count
             // After a suspension, skip chimes that are already late.
-            if total - count * intervalSeconds <= Self.lateTolerance {
+            if position.length - position.remaining <= Self.lateTolerance {
                 playChime()
-                let text = Self.phrase(afterChime: count, rounds: totalRounds)
+                let text = Self.phrase(afterChime: count, rounds: totalRounds, workRest: plan.isWorkRest)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                     guard let self, self.isRunning else { return }
                     self.speak(text)
@@ -190,8 +200,8 @@ final class IntervalTimerManager: ObservableObject {
     /// session ends by itself. The audio keeps going a few seconds so the
     /// chime rings out.
     private func finish() {
-        let summary = ChimeSessionSummary(chimes: totalRounds, seconds: totalRounds * intervalSeconds,
-                                          rounds: totalRounds, completed: true)
+        let summary = ChimeSessionSummary(chimes: totalRounds, seconds: plan.seconds(forRounds: totalRounds),
+                                          rounds: totalRounds, completed: true, workRest: plan.isWorkRest)
         ticker?.cancel()
         ticker = nil
         startDate = nil
@@ -204,7 +214,8 @@ final class IntervalTimerManager: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
 
         playChime()
-        let text = Self.phrase(afterChime: totalRounds, rounds: totalRounds)
+        let lastPart = plan.isWorkRest ? totalRounds * 2 - 1 : totalRounds
+        let text = Self.phrase(afterChime: lastPart, rounds: totalRounds, workRest: plan.isWorkRest)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.speak(text) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             guard let self, !self.isRunning, !self.isPaused else { return }
@@ -213,18 +224,44 @@ final class IntervalTimerManager: ObservableObject {
         finishedSession = summary
     }
 
-    /// What is said with the chime that ends interval `count`.
-    static func phrase(afterChime count: Int, rounds: Int) -> String {
-        guard rounds > 0 else { return "Interval \(count)" }
-        if count >= rounds { return rounds == 1 ? "Done" : "All \(rounds) rounds done" }
-        return count + 1 == rounds ? "Last round" : "Round \(count + 1)"
+    /// What is said with the chime that ends part `count` (an interval, or
+    /// a work or rest part). The chime ending the session says the last line.
+    static func phrase(afterChime count: Int, rounds: Int, workRest: Bool = false) -> String {
+        let finished = rounds == 1 ? "Done" : "All \(rounds) rounds done"
+        guard workRest else {
+            guard rounds > 0 else { return "Interval \(count)" }
+            if count >= rounds { return finished }
+            return count + 1 == rounds ? "Last round" : "Round \(count + 1)"
+        }
+        // Odd parts are work: after one, rest starts (or the session ends).
+        if count % 2 == 1 {
+            return rounds > 0 && (count + 1) / 2 >= rounds ? finished : "Rest"
+        }
+        guard rounds > 0 else { return "Work" }
+        let next = count / 2 + 1
+        return next == rounds ? "Last round" : "Round \(next)"
     }
+
+    var plan: ChimePlan { ChimePlan(work: intervalSeconds, rest: restSeconds) }
+
+    /// Resting right now (Work & Rest mode only).
+    var isResting: Bool { plan.isWorkRest && intervalCount % 2 == 1 }
+
+    /// Length of the part being counted down, for the ring.
+    var currentPartLength: Int { isResting ? restSeconds : intervalSeconds }
 
     /// The line under the clock: the interval or round being counted down.
     var caption: String {
-        totalRounds > 0
-            ? "Round \(min(intervalCount + 1, totalRounds)) of \(totalRounds)"
-            : "Interval \(intervalCount + 1)"
+        guard plan.isWorkRest else {
+            return totalRounds > 0
+                ? "Round \(min(intervalCount + 1, totalRounds)) of \(totalRounds)"
+                : "Interval \(intervalCount + 1)"
+        }
+        let round = intervalCount / 2 + 1
+        let part = isResting ? "Rest" : "Work"
+        return totalRounds > 0
+            ? "\(part) · Round \(min(round, totalRounds)) of \(totalRounds)"
+            : "\(part) · Round \(round)"
     }
 
     // MARK: - Sound
@@ -304,6 +341,41 @@ final class IntervalTimerManager: ObservableObject {
     }
 }
 
+// MARK: - Plan
+
+/// The lengths of a session: plain intervals (`rest` = 0) or work and rest
+/// parts taking turns.
+struct ChimePlan: Equatable {
+    var work: Int
+    var rest: Int = 0
+
+    var isWorkRest: Bool { rest > 0 }
+
+    /// Parts completed after `total` seconds, and the current part's length
+    /// and seconds left (a full part right at a boundary, never 0).
+    func position(at total: Int) -> (partsDone: Int, length: Int, remaining: Int) {
+        guard isWorkRest else {
+            return (total / work, work, work - total % work)
+        }
+        let cycle = work + rest
+        let within = total % cycle
+        let cycles = total / cycle
+        return within < work
+            ? (cycles * 2, work, work - within)
+            : (cycles * 2 + 1, rest, cycle - within)
+    }
+
+    /// Rounds finished after `parts` parts: a round counts once its work is done.
+    func roundsDone(afterParts parts: Int) -> Int {
+        isWorkRest ? (parts + 1) / 2 : parts
+    }
+
+    /// How long `rounds` rounds take. The rest after the last one is skipped.
+    func seconds(forRounds rounds: Int) -> Int {
+        isWorkRest ? rounds * (work + rest) - rest : rounds * work
+    }
+}
+
 // MARK: - Session summary
 
 /// How a Chime session went, shown for a few seconds after it ends:
@@ -316,6 +388,8 @@ struct ChimeSessionSummary: Equatable {
     /// 0 = no limit.
     let rounds: Int
     let completed: Bool
+    /// Work & Rest: `chimes` counts rounds, not chimes.
+    var workRest = false
 
     var text: String {
         let time = Self.duration(seconds)
@@ -323,6 +397,7 @@ struct ChimeSessionSummary: Equatable {
             return rounds == 1 ? "Done · \(time)" : "All \(rounds) rounds done · \(time)"
         }
         if rounds > 0 { return "\(chimes) of \(rounds) rounds · \(time)" }
+        if workRest { return "\(chimes) \(chimes == 1 ? "round" : "rounds") · \(time)" }
         return "\(chimes) \(chimes == 1 ? "chime" : "chimes") · \(time)"
     }
 

@@ -190,4 +190,84 @@ final class IntervalTimerTests: XCTestCase {
         XCTAssertEqual(ChimeSessionSummary(chimes: 1, seconds: 60, rounds: 1, completed: true).text, "Done · 1:00")
         XCTAssertEqual(ChimeSessionSummary.duration(3723), "1:02:03")
     }
+
+    // MARK: - Work & Rest
+
+    func testWorkAndRestTakeTurns() {
+        manager.intervalSeconds = 40
+        manager.restSeconds = 20
+        manager.start()
+        XCTAssertEqual(manager.caption, "Work · Round 1")
+        XCTAssertEqual(manager.currentPartLength, 40)
+
+        advance(40)
+        XCTAssertTrue(manager.isResting)
+        XCTAssertEqual(manager.caption, "Rest · Round 1")
+        XCTAssertEqual(manager.secondsRemaining, 20)
+        XCTAssertEqual(manager.currentPartLength, 20)
+        XCTAssertEqual(chimes, 1)
+
+        advance(20)
+        XCTAssertFalse(manager.isResting)
+        XCTAssertEqual(manager.caption, "Work · Round 2")
+        XCTAssertEqual(manager.secondsRemaining, 40)
+        XCTAssertEqual(chimes, 2)
+    }
+
+    func testWorkAndRestRoundsSkipTheLastRest() throws {
+        manager.intervalSeconds = 20
+        manager.restSeconds = 10
+        manager.totalRounds = 2
+        manager.start()
+        advance(20)
+        XCTAssertEqual(manager.caption, "Rest · Round 1 of 2")
+        advance(10)
+        XCTAssertEqual(manager.caption, "Work · Round 2 of 2")
+        advance(19)
+        XCTAssertTrue(manager.isRunning)
+
+        advance(1)   // 20 + 10 + 20: no rest after the last round
+        XCTAssertFalse(manager.isRunning)
+        let finished = try XCTUnwrap(manager.finishedSession)
+        XCTAssertEqual(finished.seconds, 50)
+        XCTAssertEqual(finished.text, "All 2 rounds done · 0:50")
+        XCTAssertEqual(chimes, 3)
+    }
+
+    func testWorkAndRestPhrases() {
+        // No limit: work, rest, work, …
+        XCTAssertEqual(IntervalTimerManager.phrase(afterChime: 1, rounds: 0, workRest: true), "Rest")
+        XCTAssertEqual(IntervalTimerManager.phrase(afterChime: 2, rounds: 0, workRest: true), "Work")
+        // 3 rounds: W R W R W
+        XCTAssertEqual(IntervalTimerManager.phrase(afterChime: 1, rounds: 3, workRest: true), "Rest")
+        XCTAssertEqual(IntervalTimerManager.phrase(afterChime: 2, rounds: 3, workRest: true), "Round 2")
+        XCTAssertEqual(IntervalTimerManager.phrase(afterChime: 4, rounds: 3, workRest: true), "Last round")
+        XCTAssertEqual(IntervalTimerManager.phrase(afterChime: 5, rounds: 3, workRest: true), "All 3 rounds done")
+    }
+
+    func testWorkAndRestStopCountsRounds() throws {
+        manager.intervalSeconds = 30
+        manager.restSeconds = 30
+        manager.start()
+        advance(130)   // W R W R, then 10 s into work 3
+        let summary = try XCTUnwrap(manager.end())
+        XCTAssertEqual(summary.text, "2 rounds · 2:10")
+    }
+
+    func testWorkAndRestNeedBothPartsLongEnough() {
+        manager.intervalSeconds = 30
+        manager.restSeconds = 3
+        manager.start()
+        XCTAssertFalse(manager.isRunning)
+    }
+
+    func testPlanLengths() {
+        let tabata = ChimePlan(work: 20, rest: 10)
+        XCTAssertEqual(tabata.seconds(forRounds: 8), 230, "8 rounds, no rest after the last")
+        XCTAssertEqual(ChimePlan(work: 30).seconds(forRounds: 8), 240)
+        XCTAssertTrue(tabata.position(at: 0) == (0, 20, 20))
+        XCTAssertTrue(tabata.position(at: 25) == (1, 10, 5))
+        XCTAssertTrue(tabata.position(at: 30) == (2, 20, 20))
+        XCTAssertEqual(tabata.roundsDone(afterParts: 3), 2)
+    }
 }
