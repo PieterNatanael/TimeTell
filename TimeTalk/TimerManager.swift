@@ -187,19 +187,9 @@ final class TimerManager: ObservableObject {
 
     private func say(_ text: String) {
         guard !speechSynthesizer.isSpeaking else { return }
-        let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = Self.englishVoice
-        speechSynthesizer.speak(utterance)
+        // Speed and voice come from Settings (see SpeechVoice in Extras.swift).
+        speechSynthesizer.speak(SpeechVoice.utterance(text))
     }
-
-    /// The phrases are English, so use an English voice: the phone's own
-    /// English variant (en-GB, en-AU, …) if it is set to English, else en-US.
-    /// Without this a German phone reads "1 minute" with a German voice.
-    private static let englishVoice: AVSpeechSynthesisVoice? = {
-        let current = AVSpeechSynthesisVoice.currentLanguageCode()
-        let code = current.hasPrefix("en") ? current : "en-US"
-        return AVSpeechSynthesisVoice(language: code) ?? AVSpeechSynthesisVoice(language: "en-US")
-    }()
 
     // MARK: - Keep-Alive (silent audio loop)
 

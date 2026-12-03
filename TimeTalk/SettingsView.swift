@@ -11,6 +11,8 @@ struct SettingsView: View {
     @AppStorage(AppTheme.storageKey) private var chosenTheme: AppTheme = .ocean
     @CurrentTheme private var theme
     @CurrentClockFace private var clockFace
+    @AppStorage(SpeechSpeed.storageKey) private var speechSpeed: SpeechSpeed = .normal
+    @AppStorage(SpeechVoice.storageKey) private var voiceID = ""
     @Environment(\.dismiss) private var dismiss
 
     @State private var showSupport = false
@@ -29,6 +31,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 appearanceSection
+                voiceSection
                 supportSection
                 aboutSection
                 moreAppsSection
@@ -120,6 +123,41 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Voice
+
+    private var voiceSection: some View {
+        Section {
+            Picker("Speaking speed", selection: $speechSpeed) {
+                ForEach(SpeechSpeed.allCases) { speed in
+                    Text(speed.name).tag(speed)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            NavigationLink {
+                VoicePickerView().environmentObject(subscriptionManager)
+            } label: {
+                extraRow("Voice", systemImage: "person.wave.2", value: voiceName)
+            }
+
+            Button {
+                SpeechVoice.playSample()
+            } label: {
+                Label("Play sample", systemImage: "play.circle")
+            }
+        } header: {
+            Text("Voice")
+        } footer: {
+            if !subscriptionManager.isSupporter {
+                Text("Speed is for everyone. Choosing another voice is a Supporter extra.")
+            }
+        }
+    }
+
+    private var voiceName: String {
+        SpeechVoice.chosen(id: voiceID, isSupporter: subscriptionManager.isSupporter)?.name ?? "Default"
+    }
+
     private func extraRow(_ title: String, systemImage: String, value: String) -> some View {
         HStack {
             Label(title, systemImage: systemImage)
@@ -178,7 +216,7 @@ struct SettingsView: View {
             Text("Support")
         } footer: {
             if !subscriptionManager.isSupporter {
-                Text("Every feature is free. Supporters keep it that way, and get extra themes, clock faces and app icons as thanks.")
+                Text("Every feature is free. Supporters keep it that way, and get extra themes, clock faces, app icons and voices as thanks.")
             }
         }
     }

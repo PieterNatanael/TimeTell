@@ -3,12 +3,15 @@
 //  TimeTalk
 //
 //  Supporter extras besides the color themes: clock faces for the TimeTell
-//  tab and alternate app icons. Like the themes, they only change how the
-//  app looks, never what it does. "Classic" and the default icon are free.
+//  tab, alternate app icons and the choice of voice. Like the themes, they
+//  only change how the app looks or sounds, never what it does. "Classic",
+//  the default icon and the phone's own English voice are free, and so is
+//  the speaking speed (an accessibility setting).
 //
 
 import SwiftUI
 import UIKit
+import AVFoundation
 
 // MARK: - Clock faces
 
@@ -171,6 +174,112 @@ enum AppIconOption: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Voice
+
+/// How fast the time is spoken. Free for everyone: it's an accessibility setting.
+enum SpeechSpeed: String, CaseIterable, Identifiable {
+    case slower, normal, faster
+
+    static let storageKey = "TimeTell.speechSpeed"
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .slower: return "Slower"
+        case .normal: return "Normal"
+        case .faster: return "Faster"
+        }
+    }
+
+    var rate: Float {
+        switch self {
+        case .slower: return AVSpeechUtteranceDefaultSpeechRate * 0.8
+        case .normal: return AVSpeechUtteranceDefaultSpeechRate
+        case .faster: return AVSpeechUtteranceDefaultSpeechRate * 1.15
+        }
+    }
+}
+
+/// Which voice speaks the time. The phone's own English voice is free;
+/// choosing another English voice on the phone is a Supporter extra.
+/// Apps can't ship voices, so the choice is whatever this iPhone has.
+enum SpeechVoice {
+    /// Identifier of the chosen voice; "" means the default.
+    static let storageKey = "TimeTell.voiceID"
+    static let sampleText = "1 minute and 30 seconds"
+
+    /// The phrases are English, so use an English voice: the phone's own
+    /// English variant (en-GB, en-AU, …) if it is set to English, else en-US.
+    /// Without this a German phone reads "1 minute" with a German voice.
+    static let defaultVoice: AVSpeechSynthesisVoice? = {
+        let current = AVSpeechSynthesisVoice.currentLanguageCode()
+        let code = current.hasPrefix("en") ? current : "en-US"
+        return AVSpeechSynthesisVoice(language: code) ?? AVSpeechSynthesisVoice(language: "en-US")
+    }()
+
+    /// English voices to offer, without joke voices (Bells, Bubbles, …),
+    /// the robotic Eloquence set or the user's Personal Voice.
+    static func choices() -> [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices()
+            .filter { voice in
+                guard voice.language.hasPrefix("en") else { return false }
+                if #available(iOS 17, *),
+                   voice.voiceTraits.contains(.isNoveltyVoice) || voice.voiceTraits.contains(.isPersonalVoice) {
+                    return false
+                }
+                let id = voice.identifier
+                return !id.contains("speech.synthesis.voice") && !id.contains("eloquence")
+            }
+            .sorted { ($0.name, $0.language, $0.quality.rawValue) < ($1.name, $1.language, $1.quality.rawValue) }
+    }
+
+    /// The chosen voice, or nil for the default: nothing chosen, not a
+    /// Supporter (anymore), or the voice was deleted from the phone.
+    static func chosen(id: String, isSupporter: Bool) -> AVSpeechSynthesisVoice? {
+        guard isSupporter, !id.isEmpty else { return nil }
+        return AVSpeechSynthesisVoice(identifier: id)
+    }
+
+    /// The utterance for a phrase, with the saved speed and voice.
+    static func utterance(_ text: String,
+                          voice: AVSpeechSynthesisVoice? = nil,
+                          defaults: UserDefaults = .standard) -> AVSpeechUtterance {
+        let utterance = AVSpeechUtterance(string: text)
+        let saved = chosen(id: defaults.string(forKey: storageKey) ?? "",
+                           isSupporter: defaults.bool(forKey: SubscriptionManager.supporterDefaultsKey))
+        utterance.voice = voice ?? saved ?? defaultVoice
+        let speed = SpeechSpeed(rawValue: defaults.string(forKey: SpeechSpeed.storageKey) ?? "") ?? .normal
+        utterance.rate = speed.rate
+        return utterance
+    }
+
+    /// "United Kingdom · Enhanced"
+    static func details(for voice: AVSpeechSynthesisVoice) -> String {
+        let english = Locale(identifier: "en_US")
+        let region = voice.language.split(separator: "-").dropFirst().first.map(String.init)
+        var parts = [region.flatMap { english.localizedString(forRegionCode: $0) } ?? voice.language]
+        switch voice.quality {
+        case .enhanced: parts.append("Enhanced")
+        case .premium:  parts.append("Premium")
+        default: break
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    // Samples in Settings use their own synthesizer, so they never cut off the timer.
+    private static let sampleSynthesizer = AVSpeechSynthesizer()
+
+    static func playSample(voice: AVSpeechSynthesisVoice? = nil) {
+        sampleSynthesizer.stopSpeaking(at: .immediate)
+        sampleSynthesizer.speak(utterance(sampleText, voice: voice))
+    }
+
+    static func stopSample() {
+        sampleSynthesizer.stopSpeaking(at: .immediate)
+    }
+}
+
 // MARK: - Pickers (shown from Settings)
 
 /// Grid of clock faces, each drawn for real at a small size.
@@ -303,6 +412,92 @@ struct AppIconPickerView: View {
                     selected = option
                 }
             }
+        }
+    }
+}
+
+/// The phone's English voices, each with a sample button. Anyone can play
+/// the samples; choosing one is a Supporter extra.
+struct VoicePickerView: View {
+    @EnvironmentObject var subscriptionManager: SubscriptionManager
+    @AppStorage(SpeechVoice.storageKey) private var voiceID = ""
+    @CurrentTheme private var theme
+    @State private var voices = SpeechVoice.choices()
+    @State private var showSupport = false
+
+    private var selectedID: String {
+        SpeechVoice.chosen(id: voiceID, isSupporter: subscriptionManager.isSupporter)?.identifier ?? ""
+    }
+
+    var body: some View {
+        List {
+            Section {
+                row(title: "Default", details: "Your iPhone's English voice", voice: nil, locked: false)
+            }
+
+            Section {
+                ForEach(voices, id: \.identifier) { voice in
+                    row(title: voice.name, details: SpeechVoice.details(for: voice),
+                        voice: voice, locked: !subscriptionManager.isSupporter)
+                }
+            } header: {
+                Text("English voices on this iPhone")
+            } footer: {
+                Text("For more natural voices, download Enhanced or Premium English voices in the Settings app under Accessibility → Spoken Content → Voices. They show up here."
+                     + (subscriptionManager.isSupporter ? "" : "\n\nAnyone can play the samples. Choosing a voice is a Supporter extra."))
+            }
+        }
+        .navigationTitle("Voice")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showSupport) {
+            SupportView().environmentObject(subscriptionManager)
+        }
+        // Voices downloaded in the Settings app appear when coming back.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            voices = SpeechVoice.choices()
+        }
+        .onDisappear { SpeechVoice.stopSample() }
+    }
+
+    private func row(title: String, details: String, voice: AVSpeechSynthesisVoice?, locked: Bool) -> some View {
+        let id = voice?.identifier ?? ""
+        return HStack(spacing: 12) {
+            Button {
+                SpeechVoice.playSample(voice: voice ?? SpeechVoice.defaultVoice)
+            } label: {
+                Image(systemName: "play.circle.fill")
+                    .font(.title2)
+                    .foregroundColor(theme.highlight)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Play \(title) sample")
+
+            Button {
+                if locked { showSupport = true } else { voiceID = id }
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .foregroundColor(.primary)
+                        Text(locked ? "\(details) · Supporter extra" : details)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    if locked {
+                        Image(systemName: "lock.fill")
+                            .foregroundColor(.secondary)
+                    } else if id == selectedID {
+                        Image(systemName: "checkmark")
+                            .font(.body.bold())
+                            .foregroundColor(theme.highlight)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityAddTraits(id == selectedID ? .isSelected : [])
+            .accessibilityHint(locked ? "Supporter extra. Opens Support TimeTell." : "")
         }
     }
 }

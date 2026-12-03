@@ -229,6 +229,7 @@ struct SupportView: View {
                 extraRow("paintpalette.fill", "Three extra color themes: Sunset, Forest and Lavender")
                 extraRow("timer", "Four extra clock faces: Ticks, Dots, Bold and Elegant")
                 extraRow("app.badge.fill", "Four extra app icons to match the themes")
+                extraRow("person.wave.2.fill", "Choose the voice that speaks the time")
                 extraRow("heart.fill", "A Supporter badge in Settings")
             }
             .padding()
