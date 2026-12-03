@@ -9,12 +9,13 @@ import SwiftUI
 
 @main
 struct TimeTalkApp: App {
-    // Register the AppDelegate for UIKit lifecycle events.
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @StateObject private var subscriptionManager = SubscriptionManager()
 
     var body: some Scene {
         WindowGroup {
             MainAppView()
+                .environmentObject(subscriptionManager)
         }
     }
 }

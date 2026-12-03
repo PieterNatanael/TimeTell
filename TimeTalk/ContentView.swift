@@ -6,490 +6,169 @@
 //
 
 import SwiftUI
-import os.log // Import os.log for structured logging
 
 struct ContentView: View {
-    // MARK: - Properties
+
     @StateObject private var timerManager = TimerManager()
-    @State private var showAdsAndAppFunctionality: Bool = false
-    
-    // Create a logger instance for structured logging
-    
-    private let logger = Logger(subsystem: "com.PieterNatanael.TimeTalk", category: "ContentView")
+    @EnvironmentObject var subscriptionManager: SubscriptionManager
 
-    // MARK: - View Body
+    @State private var ringProgress: Double = 0
+    @State private var showPaywall = false
+
+    // MARK: - Body
+
     var body: some View {
-        //bg color blue
         ZStack {
-            LinearGradient(colors: [Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)), .clear], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
+            LinearGradient(
+                colors: [Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)), .clear],
+                startPoint: .top, endPoint: .bottom
+            )
+            .ignoresSafeArea()
 
-            VStack {
+            VStack(spacing: 0) {
+                // Title
                 HStack {
+                    Text("Time Tell")
+                        .font(.largeTitle.bold())
+                        .foregroundColor(.white)
+                        .shadow(color: .white.opacity(0.25), radius: 2, x: 0, y: 0)
+                        .shadow(color: .white.opacity(0.10), radius: 8, x: 0, y: 0)
+                        .shadow(color: Color(red: 0.3, green: 0.65, blue: 1).opacity(0.18), radius: 2, x: 0, y: 1)
+                        .padding()
                     Spacer()
-                    Button(action: {
-                        logger.log("Info button tapped")
-                        showAdsAndAppFunctionality = true
-                    }) {
-                        Image(systemName: "questionmark.circle.fill")
-                            .font(.system(size: 30))
-                            .foregroundColor(.white)
-                            .padding()
+                    if !subscriptionManager.isPremium {
+                        Button {
+                            showPaywall = true
+                        } label: {
+                            Text("Premium")
+                                .font(.subheadline.bold())
+                                .foregroundColor(Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(Color.white)
+                                .cornerRadius(20)
+                        }
+                        .padding(.trailing)
                     }
                 }
+
                 Spacer()
-                Text(String(format: "%02d:%02d", timerManager.minutes, timerManager.seconds))
-                    .font(.system(size: 99))
-                    .padding()
-                
-                // timer button stop and start
-                VStack {
-                    TimerButton(label: timerManager.isTimerRunning ? "Pause" : "Start", action: {
-                        logger.log("\(timerManager.isTimerRunning ? "Pause" : "Start") button tapped")
-                        timerManager.isTimerRunning ? timerManager.pauseTimer() : timerManager.startTimer()
-                    })
-                    
-                    //timer button to reset
-                    TimerButton(label: "Reset", action: {
-                        logger.log("Reset button tapped")
+
+                // Arc ring + timer
+                ZStack {
+                    // Faint track
+                    Circle()
+                        .stroke(Color.white.opacity(0.15), lineWidth: 25)
+                        .frame(width: 280, height: 280)
+
+                    // Speech-progress arc (fills toward each 30-second announcement)
+                    Circle()
+                        .trim(from: 0, to: ringProgress)
+                        .stroke(
+                            Color.white.opacity(0.85),
+                            style: StrokeStyle(lineWidth: 8, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .animation(.easeInOut(duration: 0.4), value: ringProgress)
+                        .frame(width: 280, height: 280)
+
+                    // Center: time + hint
+                    VStack(spacing: 8) {
+                        Text(String(format: "%02d:%02d", timerManager.minutes, timerManager.seconds))
+                            .font(.system(size: 80, weight: .thin, design: .rounded))
+                            .foregroundColor(.white)
+
+                        Text("speaks every 30s")
+                            .font(.subheadline)
+                            .foregroundColor(.white.opacity(0.5))
+                    }
+                }
+
+                Spacer()
+
+                // State label
+                Text(stateLabel)
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.45))
+                    .frame(height: 20)
+
+                // Free-starts hint (hidden for premium users)
+                if !subscriptionManager.isPremium {
+                    Text("\(subscriptionManager.freeStartsLeft) free session\(subscriptionManager.freeStartsLeft == 1 ? "" : "s") left")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.35))
+                }
+                Spacer().frame(height: 8)
+
+                // Single button — Start / Stop (Stop resets automatically)
+                Button(action: {
+                    if timerManager.isTimerRunning {
                         timerManager.resetTimer()
-                    })
+                    } else if subscriptionManager.isPremium || subscriptionManager.hasRemainingFreeStarts {
+                        if !subscriptionManager.isPremium {
+                            subscriptionManager.incrementStarts()
+                        }
+                        timerManager.startTimer()
+                    } else {
+                        showPaywall = true
+                    }
+                }) {
+                    Text(timerManager.isTimerRunning ? "Stop" : "Start")
+                        .font(.title)
+                        .padding()
+                        .frame(width: 233)
+                        .foregroundColor(timerManager.isTimerRunning ? .white : .black)
+                        .background(timerManager.isTimerRunning ? Color.red.opacity(0.85) : Color.white)
+                        .cornerRadius(25)
                 }
-                Spacer()
-            }
-            .sheet(isPresented: $showAdsAndAppFunctionality) {
-                ShowAdsAndAppFunctionalityView(onConfirm: {
-                    logger.log("Ads and functionality view dismissed")
-                    showAdsAndAppFunctionality = false
-                })
+                .padding(.bottom, 32)
             }
         }
-        .onAppear {
-            logger.log("ContentView appeared")
+        .sheet(isPresented: $showPaywall) {
+            PaywallView()
+                .environmentObject(subscriptionManager)
         }
+        // Reset when the user switches away to another tab
         .onDisappear {
-            logger.log("ContentView disappeared")
+            timerManager.resetTimer()
         }
-    }
-}
-
-// MARK: - Reusable Components
-@ViewBuilder
-private func TimerButton(label: String, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-        Text(label)
-            .font(.title)
-            .padding()
-            .frame(width: 233)
-            .foregroundColor(label == "Reset" ? .white : .black)
-            .background(label == "Reset" ? Color.blue : Color.white)
-            .cornerRadius(25.0)
-    }
-    .padding()
-}
-
-// MARK: - Preview
-struct ContentView_Previews: PreviewProvider {
-    static var previews: some View {
-        MainAppView()
-    }
-}
-
-/*
-//bagus dan sudah launch namun mau di improve
-import SwiftUI
-import AVFoundation
-
-/// A speaking timer application that announces time at regular intervals.
-/// This view provides a user interface for:
-/// - Starting and pausing a timer
-/// - Resetting the timer
-/// - Voice announcements every 30 seconds
-/// - Background task handling for continuous operation
-/// - Information about the app's functionality
-struct ContentView: View {
-    // MARK: - Properties
-    
-    // Timer State
-    @State private var minutes: Int = 0
-    @State private var seconds: Int = 0
-    @State private var isTimerRunning = false
-    @State private var timer: Timer?
-    
-    // Audio and Background Task
-    @State private var speechSynthesizer = AVSpeechSynthesizer()
-    @State private var backgroundTaskID: UIBackgroundTaskIdentifier?
-    
-    // UI State
-    @State private var showAdsAndAppFunctionality: Bool = false
-    
-    // MARK: - View Body
-    var body: some View {
-        ZStack {
-            // Background Gradient Silver or Blue
-    
-            LinearGradient(colors: [Color(#colorLiteral(red: 0.921431005, green: 0.9214526415, blue: 0.9214410186, alpha: 1)), .clear], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-
-            VStack {
-                HStack {
-                    Spacer()
-                    Button(action: {
-                        showAdsAndAppFunctionality = true
-                    }) {
-                        Image(systemName: "questionmark.circle.fill")
-                            .font(.system(size: 30))
-                            .foregroundColor(.white)
-                            .padding()
-                    }
-                }
-                Spacer()
-                Text(String(format: "%02d:%02d", minutes, seconds))
-                    .font(.system(size: 99))
-                    .padding()
-                VStack {
-                    Button(action: {
-                        isTimerRunning ? pauseTimer() : startTimer()
-                    }) {
-                        Text(isTimerRunning ? "Pause" : "Start")
-                            .font(.title)
-                            .padding()
-                            .frame(width: 233)
-                            .foregroundColor(Color.black)
-                            .background(Color.white)
-                            .cornerRadius(25.0)
-                    }
-                    .padding()
-
-                    Button(action: resetTimer) {
-                        Text("Reset")
-                            .font(.title)
-                            .padding()
-                            .frame(width: 233)
-                            .foregroundColor(Color.white)
-                            .background(Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)))
-                            .cornerRadius(25.0)
-                    }
-                    .padding()
-                }
-                Spacer()
-            }
-            .sheet(isPresented: $showAdsAndAppFunctionality) {
-                ShowAdsAndAppFunctionalityView(onConfirm: {
-                    showAdsAndAppFunctionality = false
-                })
-            }
-            .onAppear {
-                setupBackgroundTaskHandling()
-            }
+        // Keep ring in sync every second
+        .onChange(of: timerManager.seconds) { _ in
+            updateRing()
+        }
+        .onChange(of: timerManager.isTimerRunning) { running in
+            if !running { updateRing() }
         }
     }
 
-    // MARK: - Timer Functions
-    
-    /// Starts the timer and updates the time every second.
-    /// When started, the timer will:
-    /// - Update the display every second
-    /// - Announce time at 30-second intervals
-    /// - Stop automatically after 1 hour
-    private func startTimer() {
-        isTimerRunning = true
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            let totalSeconds = self.minutes * 60 + self.seconds
-            self.updateTime(totalSeconds: totalSeconds + 1)
-        }
-    }
-    
-    /// Pauses the timer by invalidating the current Timer instance
-    /// and updating the running state.
-    private func pauseTimer() {
-        isTimerRunning = false
-        timer?.invalidate()
-    }
-    
-    /// Resets the timer to its initial state (00:00).
-    /// This will:
-    /// - Stop the timer if running
-    /// - Clear the minutes and seconds
-    /// - Reset the running state
-    private func resetTimer() {
-        isTimerRunning = false
-        timer?.invalidate()
-        minutes = 0
-        seconds = 0
-    }
-    
-    /// Updates the displayed time based on the total elapsed seconds.
-    /// - Parameter totalSeconds: The total number of seconds elapsed since timer start
-    /// - Note: This method also triggers voice announcements every 30 seconds
-    ///         and stops the timer after 1 hour
-    private func updateTime(totalSeconds: Int) {
-        minutes = totalSeconds / 60
-        seconds = totalSeconds % 60
+    // MARK: - Helpers
 
-        if totalSeconds > 0 && totalSeconds % 30 == 0 && totalSeconds <= 60 * 60 {
-            speakTime()
-        }
-
-        if totalSeconds >= 60 * 60 {
-            pauseTimer()
-        }
+    private var stateLabel: String {
+        timerManager.isTimerRunning ? "Running" : ""
     }
-    
-    /// Announces the current time using text-to-speech.
-    /// Speaks minutes and half-minute intervals in a natural language format.
-    private func speakTime() {
-        var timeToSpeak = ""
-        if minutes > 0 {
-            timeToSpeak += "\(minutes) minute\(minutes == 1 ? "" : "s")"
-        }
-        if seconds == 30 {
-            timeToSpeak += " and thirty seconds"
-        }
 
-        if !timeToSpeak.isEmpty {
-            let speechUtterance = AVSpeechUtterance(string: timeToSpeak)
-            speechSynthesizer.speak(speechUtterance)
-        }
-    }
-    
-    /// Configures background task handling to keep the timer running
-    /// when the app is in the background.
-    /// - Note: The background task will be ended if the remaining time is less than 30 seconds
-    private func setupBackgroundTaskHandling() {
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.willResignActiveNotification,
-            object: nil,
-            queue: .main) { _ in
-                backgroundTaskID = UIApplication.shared.beginBackgroundTask {
-                    UIApplication.shared.endBackgroundTask(backgroundTaskID!)
-                }
-                if backgroundTaskID != .invalid, UIApplication.shared.backgroundTimeRemaining < 30 {
-                    UIApplication.shared.endBackgroundTask(backgroundTaskID!)
-                    backgroundTaskID = .invalid
-                }
-        }
+    /// Computes where we are within the current 30-second speech cycle (0 → 1).
+    /// Disables animation on reset so the arc snaps back cleanly instead of sweeping backwards.
+    private func updateRing() {
+        let total = timerManager.minutes * 60 + timerManager.seconds
+        let newProgress = Double(total % 30) / 30.0
 
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main) { _ in
-                if let backgroundTaskID = backgroundTaskID {
-                    UIApplication.shared.endBackgroundTask(backgroundTaskID)
-                    self.backgroundTaskID = nil
-                }
+        if newProgress < ringProgress - 0.5 {
+            // Arc reset — jump instantly, then re-enable animation on next tick
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { ringProgress = newProgress }
+        } else {
+            ringProgress = newProgress
         }
     }
 }
 
 // MARK: - Preview
+
 struct ContentView_Previews: PreviewProvider {
     static var previews: some View {
         MainAppView()
+            .environmentObject(SubscriptionManager())
     }
 }
-
-*/
-
-/*
-import SwiftUI
-import AVFoundation
- 
- /// A speaking timer application that announces time at regular intervals.
- /// This view provides a user interface for:
- /// - Starting and pausing a timer
- /// - Resetting the timer
- /// - Voice announcements every 30 seconds
- /// - Background task handling for continuous operation
- /// - Information about the app's functionality
- 
-
-/// A speaking timer application that announces time at regular intervals.
-/// This view provides a user interface for:
-/// - Starting and pausing a timer
-/// - Resetting the timer
-/// - Voice announcements every 30 seconds
-/// - Background task handling for continuous operation
-/// - Information about the app's functionality
-struct ContentView: View {
-    // MARK: - Properties
-    
-    // Timer State
-    @State private var minutes: Int = 0
-    @State private var seconds: Int = 0
-    @State private var isTimerRunning = false
-    @State private var timer: Timer?
-    
-    // Audio and Background Task
-    @State private var speechSynthesizer = AVSpeechSynthesizer()
-    @State private var backgroundTaskID: UIBackgroundTaskIdentifier?
-    
-    // UI State
-    @State private var showAdsAndAppFunctionality: Bool = false
-    
-    // MARK: - View Body
-    var body: some View {
-        ZStack {
-            // Background Gradient
-    
-            LinearGradient(colors: [Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)), .clear], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-
-            VStack {
-                HStack {
-                    Spacer()
-                    Button(action: {
-                        showAdsAndAppFunctionality = true
-                    }) {
-                        Image(systemName: "questionmark.circle.fill")
-                            .font(.system(size: 30))
-                            .foregroundColor(.white)
-                            .padding()
-                    }
-                }
-                Spacer()
-                Text(String(format: "%02d:%02d", minutes, seconds))
-                    .font(.system(size: 99))
-                    .padding()
-                VStack {
-                    Button(action: {
-                        isTimerRunning ? pauseTimer() : startTimer()
-                    }) {
-                        Text(isTimerRunning ? "Pause" : "Start")
-                            .font(.title)
-                            .padding()
-                            .frame(width: 233)
-                            .foregroundColor(Color.black)
-                            .background(Color.white)
-                            .cornerRadius(25.0)
-                    }
-                    .padding()
-
-                    Button(action: resetTimer) {
-                        Text("Reset")
-                            .font(.title)
-                            .padding()
-                            .frame(width: 233)
-                            .foregroundColor(Color.white)
-                            .background(Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)))
-                            .cornerRadius(25.0)
-                    }
-                    .padding()
-                }
-                Spacer()
-            }
-            .sheet(isPresented: $showAdsAndAppFunctionality) {
-                ShowAdsAndAppFunctionalityView(onConfirm: {
-                    showAdsAndAppFunctionality = false
-                })
-            }
-            .onAppear {
-                setupBackgroundTaskHandling()
-            }
-        }
-    }
-
-    // MARK: - Timer Functions
-    
-    /// Starts the timer and updates the time every second.
-    /// When started, the timer will:
-    /// - Update the display every second
-    /// - Announce time at 30-second intervals
-    /// - Stop automatically after 1 hour
-    private func startTimer() {
-        isTimerRunning = true
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            let totalSeconds = self.minutes * 60 + self.seconds
-            self.updateTime(totalSeconds: totalSeconds + 1)
-        }
-    }
-    
-    /// Pauses the timer by invalidating the current Timer instance
-    /// and updating the running state.
-    private func pauseTimer() {
-        isTimerRunning = false
-        timer?.invalidate()
-    }
-    
-    /// Resets the timer to its initial state (00:00).
-    /// This will:
-    /// - Stop the timer if running
-    /// - Clear the minutes and seconds
-    /// - Reset the running state
-    private func resetTimer() {
-        isTimerRunning = false
-        timer?.invalidate()
-        minutes = 0
-        seconds = 0
-    }
-    
-    /// Updates the displayed time based on the total elapsed seconds.
-    /// - Parameter totalSeconds: The total number of seconds elapsed since timer start
-    /// - Note: This method also triggers voice announcements every 30 seconds
-    ///         and stops the timer after 1 hour
-    private func updateTime(totalSeconds: Int) {
-        minutes = totalSeconds / 60
-        seconds = totalSeconds % 60
-
-        if totalSeconds > 0 && totalSeconds % 30 == 0 && totalSeconds <= 60 * 60 {
-            speakTime()
-        }
-
-        if totalSeconds >= 60 * 60 {
-            pauseTimer()
-        }
-    }
-    
-    /// Announces the current time using text-to-speech.
-    /// Speaks minutes and half-minute intervals in a natural language format.
-    private func speakTime() {
-        var timeToSpeak = ""
-        if minutes > 0 {
-            timeToSpeak += "\(minutes) minute\(minutes == 1 ? "" : "s")"
-        }
-        if seconds == 30 {
-            timeToSpeak += " and thirty seconds"
-        }
-
-        if !timeToSpeak.isEmpty {
-            let speechUtterance = AVSpeechUtterance(string: timeToSpeak)
-            speechSynthesizer.speak(speechUtterance)
-        }
-    }
-    
-    /// Configures background task handling to keep the timer running
-    /// when the app is in the background.
-    /// - Note: The background task will be ended if the remaining time is less than 30 seconds
-    private func setupBackgroundTaskHandling() {
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.willResignActiveNotification,
-            object: nil,
-            queue: .main) { _ in
-                backgroundTaskID = UIApplication.shared.beginBackgroundTask {
-                    UIApplication.shared.endBackgroundTask(backgroundTaskID!)
-                }
-                if backgroundTaskID != .invalid, UIApplication.shared.backgroundTimeRemaining < 30 {
-                    UIApplication.shared.endBackgroundTask(backgroundTaskID!)
-                    backgroundTaskID = .invalid
-                }
-        }
-
-        NotificationCenter.default.addObserver(
-            forName: UIApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main) { _ in
-                if let backgroundTaskID = backgroundTaskID {
-                    UIApplication.shared.endBackgroundTask(backgroundTaskID)
-                    self.backgroundTaskID = nil
-                }
-        }
-    }
-}
-
-// MARK: - Preview
-struct ContentView_Previews: PreviewProvider {
-    static var previews: some View {
-        MainAppView()
-    }
-}
-*/

@@ -140,3 +140,121 @@ struct CustomDivider: View {
             .background(Color.gray)
     }
 }
+
+// MARK: - Notes Tab Ads Sheet
+
+/// Info sheet shown from the Notes tab.
+struct AdsAndAppFunctionalityView: View {
+    var onConfirm: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack {
+                HStack {
+                    Text("Ads & App Functionality")
+                        .font(.title3.bold())
+                    Spacer()
+                }
+                Divider().background(Color.gray)
+
+                VStack {
+                    HStack {
+                        Text("Apps for you")
+                            .font(.largeTitle.bold())
+                        Spacer()
+                    }
+                    Divider().background(Color.gray)
+                    CardView(imageName: "SingLoop", appName: "Sing LOOP", appDescription: "Record your voice effortlessly, and play it back in a loop.", appURL: "https://apps.apple.com/id/app/sing-l00p/id6480459464")
+                    Divider().background(Color.gray)
+                    CardView(imageName: "loopspeak", appName: "LOOPSpeak", appDescription: "Type or paste your text, play in loop, and enjoy hands-free narration.", appURL: "https://apps.apple.com/id/app/loopspeak/id6473384030")
+                    Divider().background(Color.gray)
+                    CardView(imageName: "iprogram", appName: "iProgramMe", appDescription: "Custom affirmations, schedule notifications, stay inspired daily.", appURL: "https://apps.apple.com/id/app/iprogramme/id6470770935")
+                    Divider().background(Color.gray)
+                }
+                Spacer()
+
+                HStack {
+                    Text("App Functionality")
+                        .font(.title.bold())
+                    Spacer()
+                }
+
+                Text("""
+                • Users can enter their notes into a text field and save them.
+                • Saved notes are displayed in a list with details such as the date added and how many days ago they were added.
+                • Each notes in the list has a 'checkmark' button that users can tap to mark the notes as resolved.
+                • Users can delete notes by tapping the "trash" button next to each notes, with a confirmation dialog to ensure they want to delete it permanently.
+                • The app automatically calculates and displays the number of days since each notes was added.
+                • We do not collect data, so there's no need to worry.
+                """)
+                .font(.title3)
+                .multilineTextAlignment(.leading)
+                .padding()
+
+                Spacer()
+
+                HStack {
+                    Text("Time Tell is developed by Three Dollar.")
+                        .font(.title3.bold())
+                    Spacer()
+                }
+
+                Button("Close") {
+                    onConfirm()
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(Color.blue)
+                .foregroundColor(.white)
+                .font(.title3.bold())
+                .cornerRadius(10)
+                .padding()
+            }
+            .padding()
+            .cornerRadius(15.0)
+        }
+    }
+}
+
+// MARK: - Notes App Card View
+
+/// Card view with a "Try" button used inside the Notes ads sheet.
+struct CardView: View {
+    var imageName: String
+    var appName: String
+    var appDescription: String
+    var appURL: String
+
+    var body: some View {
+        HStack {
+            Image(imageName)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 60, height: 60)
+                .cornerRadius(7)
+
+            VStack(alignment: .leading) {
+                Text(appName)
+                    .font(.title3)
+                Text(appDescription)
+                    .font(.caption)
+            }
+            .frame(alignment: .leading)
+
+            Spacer()
+
+            Button(action: {
+                if let url = URL(string: appURL) {
+                    UIApplication.shared.open(url)
+                }
+            }) {
+                Text("Try")
+                    .font(.headline)
+                    .padding()
+                    .foregroundColor(.white)
+                    .background(Color.blue)
+                    .cornerRadius(10)
+            }
+        }
+    }
+}
