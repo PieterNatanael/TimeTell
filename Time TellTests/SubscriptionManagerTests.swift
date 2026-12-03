@@ -1,0 +1,93 @@
+//
+//  SubscriptionManagerTests.swift
+//  Time TellTests
+//
+//  Runs against a local StoreKit test session (TimeTellSubscriptions.storekit):
+//  no Apple ID, no network, and the prices there are placeholders, not the
+//  real App Store Connect prices.
+//
+
+import XCTest
+import StoreKit
+import StoreKitTest
+@testable import Time_Tell
+
+@MainActor
+final class SubscriptionManagerTests: XCTestCase {
+
+    private var session: SKTestSession!
+
+    override func setUp() async throws {
+        let url = try XCTUnwrap(
+            Bundle(for: Self.self).url(forResource: "TimeTellSubscriptions", withExtension: "storekit"),
+            "TimeTellSubscriptions.storekit is missing from the test bundle"
+        )
+        session = try SKTestSession(contentsOf: url)
+        session.resetToDefaultState()
+        session.clearTransactions()
+        session.disableDialogs = true
+        UserDefaults.standard.removeObject(forKey: "isSubscribed")
+    }
+
+    override func tearDown() async throws {
+        session.clearTransactions()
+        UserDefaults.standard.removeObject(forKey: "isSubscribed")
+    }
+
+    func testProductsLoad() async {
+        let manager = SubscriptionManager()
+        await manager.fetchProducts()
+        XCTAssertEqual(manager.products.map(\.id), SubscriptionManager.productIDs)
+    }
+
+    func testPurchaseUnlocksPremium() async throws {
+        let manager = SubscriptionManager()
+        await expectSubscribed(false, manager)
+
+        _ = try await session.buyProduct(identifier: SubscriptionManager.weeklyID)
+        await expectSubscribed(true, manager)
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: "isSubscribed"))
+    }
+
+    /// The bug this fixes: an expired subscription used to stay premium forever.
+    func testExpiredSubscriptionLosesPremium() async throws {
+        let manager = SubscriptionManager()
+        _ = try await session.buyProduct(identifier: SubscriptionManager.monthlyID)
+        await expectSubscribed(true, manager)
+
+        try session.expireSubscription(productIdentifier: SubscriptionManager.monthlyID)
+        await expectSubscribed(false, manager)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: "isSubscribed"))
+    }
+
+    func testRefundedSubscriptionLosesPremium() async throws {
+        let manager = SubscriptionManager()
+        let transaction = try await session.buyProduct(identifier: SubscriptionManager.yearlyID)
+        await expectSubscribed(true, manager)
+
+        try session.refundTransaction(identifier: UInt(transaction.id))
+        await expectSubscribed(false, manager)
+    }
+
+    /// A device that saved isSubscribed = true under the old code, with no
+    /// active subscription behind it, must lose premium on the next launch.
+    func testStaleSavedFlagIsCleared() async {
+        UserDefaults.standard.set(true, forKey: "isSubscribed")
+        let manager = SubscriptionManager()
+        XCTAssertTrue(manager.isSubscribed, "cached value shows on the first frame")
+
+        await expectSubscribed(false, manager)
+    }
+
+    // SKTestSession applies purchases, expiries, refunds and resets
+    // asynchronously, so re-check for up to 5 seconds before failing.
+    private func expectSubscribed(_ expected: Bool, _ manager: SubscriptionManager,
+                                  file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<50 {
+            await manager.refreshEntitlements()
+            if manager.isSubscribed == expected { return }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTFail("isSubscribed stayed \(manager.isSubscribed), expected \(expected)", file: file, line: line)
+    }
+}

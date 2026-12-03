@@ -76,7 +76,7 @@ struct PaywallView: View {
                                 .multilineTextAlignment(.center)
                                 .padding(.horizontal)
                             Button("Retry") {
-                                subscriptionManager.fetchProducts()
+                                Task { await subscriptionManager.fetchProducts() }
                             }
                             .font(.headline)
                             .foregroundColor(blue)
@@ -88,9 +88,9 @@ struct PaywallView: View {
                         .padding(.vertical, 32)
                     } else {
                         VStack(spacing: 12) {
-                            ForEach(subscriptionManager.products, id: \.productIdentifier) { product in
+                            ForEach(subscriptionManager.products) { product in
                                 PlanButton(product: product) {
-                                    subscriptionManager.purchase(product)
+                                    Task { await subscriptionManager.purchase(product) }
                                 }
                             }
                         }
@@ -99,7 +99,7 @@ struct PaywallView: View {
 
                     // Restore
                     Button("Restore Purchases") {
-                        subscriptionManager.restorePurchases()
+                        Task { await subscriptionManager.restorePurchases() }
                     }
                     .font(.footnote)
                     .foregroundColor(blue)
@@ -176,20 +176,15 @@ private struct BenefitRow: View {
 // MARK: - Plan button
 
 private struct PlanButton: View {
-    let product: SKProduct
+    let product: Product
     let action: () -> Void
 
     private let blue = Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1))
 
-    private var priceString: String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.locale = product.priceLocale
-        return formatter.string(from: product.price) ?? "\(product.price)"
-    }
+    private var priceString: String { product.displayPrice }
 
     private var periodLabel: String {
-        switch product.productIdentifier {
+        switch product.id {
         case SubscriptionManager.weeklyID:  return "/ week"
         case SubscriptionManager.monthlyID: return "/ month"
         case SubscriptionManager.yearlyID:  return "/ year"
@@ -198,7 +193,7 @@ private struct PlanButton: View {
     }
 
     private var billingNote: String {
-        switch product.productIdentifier {
+        switch product.id {
         case SubscriptionManager.weeklyID:  return "Billed weekly · auto-renews every week"
         case SubscriptionManager.monthlyID: return "Billed monthly · auto-renews every month"
         case SubscriptionManager.yearlyID:  return "Billed yearly · auto-renews every year"
@@ -207,15 +202,15 @@ private struct PlanButton: View {
     }
 
     private var planLabel: String {
-        switch product.productIdentifier {
+        switch product.id {
         case SubscriptionManager.weeklyID:  return "Weekly"
         case SubscriptionManager.monthlyID: return "Monthly"
         case SubscriptionManager.yearlyID:  return "Yearly"
-        default: return product.localizedTitle
+        default: return product.displayName
         }
     }
 
-    private var isYearly: Bool { product.productIdentifier == SubscriptionManager.yearlyID }
+    private var isYearly: Bool { product.id == SubscriptionManager.yearlyID }
 
     var body: some View {
         Button(action: action) {
