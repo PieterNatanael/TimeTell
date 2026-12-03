@@ -17,7 +17,6 @@ struct IntervalTimerView: View {
     @State private var selectedSeconds = 30
     @State private var showSupport = false
     @State private var showTipLine = false
-    @State private var sessionStart: Date?
 
     private let presets: [(label: String, minutes: Int, seconds: Int)] = [
         ("15s",  0, 15),
@@ -65,8 +64,8 @@ struct IntervalTimerView: View {
             SupportView()
                 .environmentObject(subscriptionManager)
         }
+        // The chime keeps running on other tabs, like the TimeTell tab.
         .onDisappear {
-            manager.pause()
             showTipLine = false
         }
     }
@@ -122,7 +121,7 @@ struct IntervalTimerView: View {
             }
 
             // Validation hint
-            if totalSeconds < 5 {
+            if totalSeconds < IntervalTimerManager.minimumInterval {
                 Text("Minimum interval is 5 seconds")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.6))
@@ -192,58 +191,68 @@ struct IntervalTimerView: View {
 
     // MARK: - Action Buttons
 
+    /// Start → (Pause ⇄ Resume) → Stop, like the TimeTell tab. Pause is the
+    /// big button so an accidental tap never throws a session away.
     private var actionButtons: some View {
-        VStack(spacing: 12) {
-            // Primary button — Start / Resume / Stop
-            Button {
-                if manager.isRunning {
-                    endSession()
-                } else if manager.isPaused {
-                    manager.resume()
-                } else {
-                    showTipLine = false
-                    sessionStart = Date()
-                    manager.intervalSeconds = totalSeconds
-                    manager.secondsRemaining = totalSeconds
-                    manager.start()
-                }
-            } label: {
+        VStack(spacing: 10) {
+            Button(action: primaryAction) {
                 Text(primaryButtonLabel)
                     .font(.title)
                     .padding()
                     .frame(width: 233)
                     .foregroundColor(manager.isRunning ? .white : theme.buttonText)
-                    .background(manager.isRunning ? Color.red.opacity(0.85) : theme.buttonFill)
+                    .background(manager.isRunning ? Color.orange.opacity(0.9) : theme.buttonFill)
                     .cornerRadius(25)
             }
             .padding(.horizontal)
-            .disabled(!manager.isRunning && !manager.isPaused && totalSeconds < 5)
-            .opacity(!manager.isRunning && !manager.isPaused && totalSeconds < 5 ? 0.4 : 1)
+            .disabled(!canStart)
+            .opacity(canStart ? 1 : 0.4)
 
-            // Secondary: Reset — only visible when paused mid-session
-            if manager.isPaused {
-                Button("Reset") {
-                    endSession()
+            // Fixed height so the layout doesn't jump when Stop appears.
+            ZStack {
+                if manager.isRunning || manager.isPaused {
+                    Button("Stop", action: endSession)
+                        .font(.headline)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 8)
+                        .background(Color.red.opacity(0.85))
+                        .cornerRadius(18)
+                        .accessibilityHint("Ends the session and resets the count")
                 }
-                .font(.subheadline)
-                .foregroundColor(.white.opacity(0.6))
             }
+            .frame(height: 40)
+        }
+    }
+
+    private var canStart: Bool {
+        manager.isRunning || manager.isPaused || totalSeconds >= IntervalTimerManager.minimumInterval
+    }
+
+    private var primaryButtonLabel: String {
+        if manager.isRunning { return "Pause" }
+        if manager.isPaused  { return "Resume" }
+        return "Start"
+    }
+
+    private func primaryAction() {
+        if manager.isRunning {
+            manager.pause()
+        } else if manager.isPaused {
+            manager.resume()
+        } else {
+            showTipLine = false
+            manager.intervalSeconds = totalSeconds
+            manager.start()
         }
     }
 
     private func endSession() {
+        let sessionSeconds = manager.elapsed
         manager.stop()
-        let sessionSeconds = sessionStart.map { Int(Date().timeIntervalSince($0)) } ?? 0
-        sessionStart = nil
         withAnimation {
             showTipLine = GoodMoments.shouldMentionSupport(afterSessionSeconds: sessionSeconds)
         }
-    }
-
-    private var primaryButtonLabel: String {
-        if manager.isRunning { return "Stop" }
-        if manager.isPaused  { return "Resume" }
-        return "Start"
     }
 }
 
