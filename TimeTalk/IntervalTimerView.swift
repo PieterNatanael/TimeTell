@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import StoreKit
 
 struct IntervalTimerView: View {
 
@@ -17,6 +18,7 @@ struct IntervalTimerView: View {
     @State private var selectedSeconds = 30
     @State private var showSupport = false
     @State private var showTipLine = false
+    @Environment(\.requestReview) private var requestReview
 
     private let presets: [(label: String, minutes: Int, seconds: Int)] = [
         ("15s",  0, 15),
@@ -250,8 +252,13 @@ struct IntervalTimerView: View {
     private func endSession() {
         let sessionSeconds = manager.elapsed
         manager.stop()
+        let moment = GoodMoments.afterSession(seconds: sessionSeconds)
         withAnimation {
-            showTipLine = GoodMoments.shouldMentionSupport(afterSessionSeconds: sessionSeconds)
+            showTipLine = moment == .tipLine
+        }
+        if moment == .askForRating {
+            // A moment after the session ends, never during one.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { requestReview() }
         }
     }
 }

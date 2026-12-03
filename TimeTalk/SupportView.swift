@@ -300,23 +300,55 @@ struct SupportView: View {
 
 // MARK: - Good moments
 
-/// When to gently mention the tip jar: only right after a good session,
-/// at most once a week, and never to Supporters. Always an inline line,
-/// never a pop-up.
+/// What, if anything, to show right after a session ends. Only good
+/// sessions (10 minutes or more) count, and never more than one thing:
+///
+/// - The tip line: an inline line, at most once a week, never to Supporters.
+/// - Apple's rating prompt: from the 3rd good session on, at most every
+///   120 days, never on the same day as the tip line. Apple also caps it
+///   at 3 times a year and may decide not to show it.
 enum GoodMoments {
-    private static let lastMentionKey = "GoodMoments.lastTipMention"
-    static let minimumSessionSeconds = 10 * 60
+    enum Moment: Equatable {
+        case nothing
+        case tipLine
+        case askForRating
+    }
 
-    static func shouldMentionSupport(afterSessionSeconds seconds: Int) -> Bool {
-        let defaults = UserDefaults.standard
-        guard seconds >= minimumSessionSeconds,
-              !defaults.bool(forKey: SubscriptionManager.supporterDefaultsKey) else { return false }
-        if let last = defaults.object(forKey: lastMentionKey) as? Date,
-           Date().timeIntervalSince(last) < 7 * 86_400 {
-            return false
+    static let minimumSessionSeconds = 10 * 60
+    static let goodSessionsBeforeRating = 3
+    static let daysBetweenTipLines = 7
+    static let daysBetweenRatingAsks = 120
+
+    static let lastTipKey = "GoodMoments.lastTipMention"
+    static let lastRatingAskKey = "GoodMoments.lastRatingAsk"
+    static let goodSessionsKey = "GoodMoments.goodSessions"
+
+    static func afterSession(seconds: Int,
+                             defaults: UserDefaults = .standard,
+                             now: Date = Date()) -> Moment {
+        guard seconds >= minimumSessionSeconds else { return .nothing }
+
+        let goodSessions = defaults.integer(forKey: goodSessionsKey) + 1
+        defaults.set(goodSessions, forKey: goodSessionsKey)
+
+        func daysSince(_ key: String) -> Double {
+            guard let date = defaults.object(forKey: key) as? Date else { return .infinity }
+            return now.timeIntervalSince(date) / 86_400
         }
-        defaults.set(Date(), forKey: lastMentionKey)
-        return true
+
+        let isSupporter = defaults.bool(forKey: SubscriptionManager.supporterDefaultsKey)
+        if !isSupporter && daysSince(lastTipKey) >= Double(daysBetweenTipLines) {
+            defaults.set(now, forKey: lastTipKey)
+            return .tipLine
+        }
+
+        if goodSessions >= goodSessionsBeforeRating,
+           daysSince(lastRatingAskKey) >= Double(daysBetweenRatingAsks),
+           daysSince(lastTipKey) >= 1 {
+            defaults.set(now, forKey: lastRatingAskKey)
+            return .askForRating
+        }
+        return .nothing
     }
 }
 

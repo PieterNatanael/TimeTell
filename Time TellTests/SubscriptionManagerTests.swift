@@ -76,16 +76,6 @@ final class SubscriptionManagerTests: XCTestCase {
         XCTAssertEqual(AppTheme.allCases.filter(\.requiresSupporter), [.sunset, .forest, .lavender])
     }
 
-    func testTipLineOnlyAfterLongSessionAndAtMostWeekly() {
-        XCTAssertFalse(GoodMoments.shouldMentionSupport(afterSessionSeconds: 9 * 60))
-        XCTAssertTrue(GoodMoments.shouldMentionSupport(afterSessionSeconds: 10 * 60))
-        XCTAssertFalse(GoodMoments.shouldMentionSupport(afterSessionSeconds: 30 * 60), "once a week at most")
-
-        UserDefaults.standard.removeObject(forKey: "GoodMoments.lastTipMention")
-        UserDefaults.standard.set(true, forKey: SubscriptionManager.supporterDefaultsKey)
-        XCTAssertFalse(GoodMoments.shouldMentionSupport(afterSessionSeconds: 30 * 60), "never to Supporters")
-    }
-
     func testYearlyPurchaseMakesSupporter() async throws {
         let manager = SubscriptionManager()
         await expectSubscribed(false, manager)

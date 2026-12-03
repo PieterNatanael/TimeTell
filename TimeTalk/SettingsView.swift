@@ -21,11 +21,8 @@ struct SettingsView: View {
     private let privacyURL = URL(string: "https://github.com/PieterNatanael/TimeTell/blob/main/README.md")!
     private let termsURL   = URL(string: "https://github.com/PieterNatanael/TimeTell/blob/main/TERMS.md")!
 
-    private let moreApps: [(name: String, url: String)] = [
-        ("Take Medication",   "https://apps.apple.com/id/app/take-medication/id6736924598"),
-        ("Blink Screen Time", "https://apps.apple.com/id/app/blink-screen-time/id6587551095"),
-        ("SOS Light",         "https://apps.apple.com/app/s0s-light/id6504213303"),
-    ]
+    @Environment(\.openURL) private var openURL
+    @State private var showEmailCopied = false
 
     var body: some View {
         NavigationStack {
@@ -33,8 +30,9 @@ struct SettingsView: View {
                 appearanceSection
                 voiceSection
                 supportSection
+                helpSection
+                moreFromUsSection
                 aboutSection
-                moreAppsSection
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -50,6 +48,11 @@ struct SettingsView: View {
                 .environmentObject(subscriptionManager)
         }
         .manageSubscriptionsSheet(isPresented: $showManageSubscriptions)
+        .alert("Email address copied", isPresented: $showEmailCopied) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("No mail app is set up on this device. Paste \(Feedback.email) into any email app.")
+        }
         .alert(isPresented: Binding(
             get: { subscriptionManager.purchaseError != nil && !showSupport },
             set: { if !$0 { subscriptionManager.purchaseError = nil } }
@@ -249,21 +252,211 @@ struct SettingsView: View {
         return "\(version) (\(build))"
     }
 
-    // MARK: - More apps
+    // MARK: - Help TimeTell
 
-    private var moreAppsSection: some View {
-        Section("More apps by the developer") {
-            ForEach(moreApps, id: \.name) { app in
-                Link(destination: URL(string: app.url)!) {
-                    HStack {
-                        Text(app.name)
-                        Spacer()
-                        Image(systemName: "arrow.up.right")
-                            .font(.caption)
+    private var helpSection: some View {
+        Section {
+            Link(destination: TimeTellLinks.writeReview) {
+                Label("Rate TimeTell", systemImage: "star")
+            }
+            Button {
+                openURL(Feedback.mailURL()) { opened in
+                    if !opened {
+                        UIPasteboard.general.string = Feedback.email
+                        showEmailCopied = true
                     }
+                }
+            } label: {
+                Label("Send feedback", systemImage: "envelope")
+            }
+            ShareLink(item: TimeTellLinks.appStore,
+                      message: Text("TimeTell speaks the time out loud. It's free on the App Store.")) {
+                Label("Share TimeTell", systemImage: "square.and.arrow.up")
+            }
+        } header: {
+            Text("Help TimeTell")
+        } footer: {
+            Text("A rating helps other people find TimeTell. Feedback goes straight to the developer.")
+        }
+    }
+
+    // MARK: - More from us
+
+    private var moreFromUsSection: some View {
+        Section("More from us") {
+            ForEach(MoreApp.all) { app in
+                Button {
+                    AppStorePage.shared.show(app)
+                } label: {
+                    MoreAppRow(app: app, accent: theme.highlight)
+                }
+                .accessibilityHint("Opens \(app.name) in the App Store")
+            }
+            Link(destination: MoreApp.allAppsURL) {
+                HStack {
+                    Label("See all our apps", systemImage: "square.grid.2x2")
+                    Spacer()
+                    Image(systemName: "arrow.up.right")
+                        .font(.caption)
                 }
             }
         }
+    }
+}
+
+// MARK: - Links
+
+enum TimeTellLinks {
+    static let appID = 6479016269
+    static let appStore = URL(string: "https://apps.apple.com/app/id\(appID)")!
+    static let writeReview = URL(string: "https://apps.apple.com/app/id\(appID)?action=write-review")!
+}
+
+/// "Send feedback" opens an email with the app and device details filled
+/// in, so a bug report arrives with what's needed to fix it.
+enum Feedback {
+    static let email = "pieternatanael@icloud.com"
+
+    static func mailURL(bundle: Bundle = .main, device: UIDevice = .current) -> URL {
+        let info = bundle.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        let body = """
+
+
+
+        ---
+        TimeTell \(version) (\(build))
+        \(device.systemName) \(device.systemVersion) · \(modelIdentifier())
+        """
+        var components = URLComponents()
+        components.scheme = "mailto"
+        components.path = email
+        components.queryItems = [
+            URLQueryItem(name: "subject", value: "TimeTell feedback"),
+            URLQueryItem(name: "body", value: body),
+        ]
+        return components.url!
+    }
+
+    /// e.g. "iPhone16,1". UIDevice.model only says "iPhone".
+    static func modelIdentifier() -> String {
+        if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] {
+            return simulated
+        }
+        var system = utsname()
+        uname(&system)
+        return withUnsafeBytes(of: &system.machine) { raw in
+            String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+        }
+    }
+}
+
+// MARK: - More from us
+
+struct MoreApp: Identifiable {
+    /// App Store id.
+    let id: Int
+    let name: String
+    let tagline: String
+    /// Small icon in the asset catalog, so the list never loads anything from the internet.
+    let imageName: String
+
+    var url: URL { URL(string: "https://apps.apple.com/app/id\(id)")! }
+
+    static let all = [
+        MoreApp(id: 6504213303, name: "SOS Light",
+                tagline: "A simple safety companion for travel, adventure, and everyday life",
+                imageName: "MoreApps-SOSLight"),
+        MoreApp(id: 6496689003, name: "LBC",
+                tagline: "AI Camera & Desktop",
+                imageName: "MoreApps-LBC"),
+    ]
+
+    static let allAppsURL = URL(string: "https://gogoodmood.com/apps/")!
+}
+
+struct MoreAppRow: View {
+    let app: MoreApp
+    let accent: Color
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(app.imageName)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 52, height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                )
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(app.name)
+                    .font(.headline)
+                    .foregroundColor(.primary)
+                Text(app.tagline)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 8)
+
+            Text("View")
+                .font(.subheadline.bold())
+                .foregroundColor(accent)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(accent.opacity(0.15)))
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Shows an app's App Store page on top of TimeTell, so people can get it
+/// and come straight back. Falls back to opening the App Store app.
+final class AppStorePage: NSObject, SKStoreProductViewControllerDelegate {
+    static let shared = AppStorePage()
+
+    private var isLoading = false
+
+    func show(_ app: MoreApp) {
+        guard !isLoading else { return }   // ignore a double tap while the page loads
+        isLoading = true
+        let store = SKStoreProductViewController()
+        store.delegate = self
+        // Load first and only then present, so a failed lookup (offline, or
+        // no App Store account) never flashes an empty sheet.
+        store.loadProduct(withParameters: [SKStoreProductParameterITunesItemIdentifier: app.id]) { loaded, _ in
+            DispatchQueue.main.async {
+                self.isLoading = false
+                if loaded, let presenter = Self.topViewController() {
+                    presenter.present(store, animated: true)
+                } else {
+                    UIApplication.shared.open(app.url)
+                }
+            }
+        }
+    }
+
+    func productViewControllerDidFinish(_ viewController: SKStoreProductViewController) {
+        viewController.dismiss(animated: true)
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)
+        var top = window?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
     }
 }
 

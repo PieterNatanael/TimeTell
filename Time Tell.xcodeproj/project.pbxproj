@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		03E285D9EE2D4C868415C040 /* NotesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0378DB5ABBB1429CAB3467D0 /* NotesViewModel.swift */; };
-		213CC84F2D51B5F800372795 /* AdsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 213CC84E2D51B5EC00372795 /* AdsView.swift */; };
 		21796AE32D60731F008AE3FE /* TimerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21796AE22D60731F008AE3FE /* TimerManager.swift */; };
 		218F2BE82FA0621200840C03 /* StoreKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 218F2BE72FA0621200840C03 /* StoreKit.framework */; };
 		21B448672D0018AE00FDC970 /* MainAppView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21B448662D0018AE00FDC970 /* MainAppView.swift */; };
@@ -19,12 +18,12 @@
 		21ECFDF52B99AE9F00E90595 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 21ECFDF42B99AE9F00E90595 /* Preview Assets.xcassets */; };
 		21ECFDFC2B99B53D00E90595 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21ECFDFB2B99B53D00E90595 /* AppDelegate.swift */; };
 		5C6255A09D9F4835B7E8B516 /* Worry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 093A6B71DAC54912B3EC7D1F /* Worry.swift */; };
+		A7E1000000000000000000A1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E1000000000000000000B1 /* Theme.swift */; };
+		A7E1000000000000000000A2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E1000000000000000000B2 /* SettingsView.swift */; };
+		A7E2000000000000000000A1 /* Extras.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E2000000000000000000B1 /* Extras.swift */; };
 		AA1122334455667788990011 /* SubscriptionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1122334455667788990011 /* SubscriptionManager.swift */; };
 		B10E957C562F4DD7B95330ED /* GlassStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 668BB014CD6741838E8165E9 /* GlassStyle.swift */; };
 		CC1122334455667788990011 /* SupportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD1122334455667788990011 /* SupportView.swift */; };
-		A7E1000000000000000000A2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E1000000000000000000B2 /* SettingsView.swift */; };
-		A7E1000000000000000000A1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E1000000000000000000B1 /* Theme.swift */; };
-		A7E2000000000000000000A1 /* Extras.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E2000000000000000000B1 /* Extras.swift */; };
 		E97DF1BF06B04D9E9A7B9CD6 /* IntervalTimerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C477ECC96A5F46C28100A5BB /* IntervalTimerManager.swift */; };
 		EC8B587B3D4E4CD492538D32 /* IntervalTimerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89E94D5D65ED408BB333AF32 /* IntervalTimerView.swift */; };
 /* End PBXBuildFile section */
@@ -42,7 +41,6 @@
 /* Begin PBXFileReference section */
 		0378DB5ABBB1429CAB3467D0 /* NotesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesViewModel.swift; sourceTree = "<group>"; };
 		093A6B71DAC54912B3EC7D1F /* Worry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Worry.swift; sourceTree = "<group>"; };
-		213CC84E2D51B5EC00372795 /* AdsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdsView.swift; sourceTree = "<group>"; };
 		21796AE22D60731F008AE3FE /* TimerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerManager.swift; sourceTree = "<group>"; };
 		218F2BE72FA0621200840C03 /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
 		2199371C2D3F937E00115254 /* Time TellTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Time TellTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -57,12 +55,12 @@
 		21ECFDFD2B99B97700E90595 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		668BB014CD6741838E8165E9 /* GlassStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassStyle.swift; sourceTree = "<group>"; };
 		89E94D5D65ED408BB333AF32 /* IntervalTimerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalTimerView.swift; sourceTree = "<group>"; };
+		A7E1000000000000000000B1 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		A7E1000000000000000000B2 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A7E2000000000000000000B1 /* Extras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Extras.swift; sourceTree = "<group>"; };
 		BB1122334455667788990011 /* SubscriptionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionManager.swift; sourceTree = "<group>"; };
 		C477ECC96A5F46C28100A5BB /* IntervalTimerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalTimerManager.swift; sourceTree = "<group>"; };
 		DD1122334455667788990011 /* SupportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportView.swift; sourceTree = "<group>"; };
-		A7E1000000000000000000B2 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
-		A7E1000000000000000000B1 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
-		A7E2000000000000000000B1 /* Extras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Extras.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -124,7 +122,6 @@
 				21ECFDEF2B99AE9D00E90595 /* ContentView.swift */,
 				21796AE22D60731F008AE3FE /* TimerManager.swift */,
 				21B448662D0018AE00FDC970 /* MainAppView.swift */,
-				213CC84E2D51B5EC00372795 /* AdsView.swift */,
 				21B448682D00191800FDC970 /* NotesView.swift */,
 				093A6B71DAC54912B3EC7D1F /* Worry.swift */,
 				0378DB5ABBB1429CAB3467D0 /* NotesViewModel.swift */,
@@ -265,7 +262,6 @@
 				21ECFDFC2B99B53D00E90595 /* AppDelegate.swift in Sources */,
 				21B448672D0018AE00FDC970 /* MainAppView.swift in Sources */,
 				21B448692D00191F00FDC970 /* NotesView.swift in Sources */,
-				213CC84F2D51B5F800372795 /* AdsView.swift in Sources */,
 				21ECFDF02B99AE9D00E90595 /* ContentView.swift in Sources */,
 				21796AE32D60731F008AE3FE /* TimerManager.swift in Sources */,
 				21ECFDEE2B99AE9D00E90595 /* TimeTalkApp.swift in Sources */,
@@ -454,8 +450,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "\"TimeTalk/Preview Content\"";
@@ -486,8 +482,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "\"TimeTalk/Preview Content\"";

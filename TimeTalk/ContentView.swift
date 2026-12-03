@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import StoreKit
 
 struct ContentView: View {
 
@@ -18,6 +19,7 @@ struct ContentView: View {
     @State private var ringProgress: Double = 0
     @State private var showSupport = false
     @State private var showTipLine = false
+    @Environment(\.requestReview) private var requestReview
     /// Length of the session just stopped, offered as "Save to Notes".
     @State private var lastSession: Int?
     @State private var savedToNotes = false
@@ -181,10 +183,15 @@ struct ContentView: View {
     private func stop() {
         let sessionSeconds = timerManager.elapsed
         timerManager.resetTimer()
+        let moment = GoodMoments.afterSession(seconds: sessionSeconds)
         withAnimation {
-            showTipLine = GoodMoments.shouldMentionSupport(afterSessionSeconds: sessionSeconds)
+            showTipLine = moment == .tipLine
             savedToNotes = false
             lastSession = sessionSeconds >= Self.minimumSessionToSave ? sessionSeconds : nil
+        }
+        if moment == .askForRating {
+            // A moment after the session ends, never during one.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { requestReview() }
         }
     }
 
