@@ -22,6 +22,8 @@
 		AA1122334455667788990011 /* SubscriptionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB1122334455667788990011 /* SubscriptionManager.swift */; };
 		B10E957C562F4DD7B95330ED /* GlassStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 668BB014CD6741838E8165E9 /* GlassStyle.swift */; };
 		CC1122334455667788990011 /* PaywallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD1122334455667788990011 /* PaywallView.swift */; };
+		A7E1000000000000000000A2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E1000000000000000000B2 /* SettingsView.swift */; };
+		A7E1000000000000000000A1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E1000000000000000000B1 /* Theme.swift */; };
 		E97DF1BF06B04D9E9A7B9CD6 /* IntervalTimerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C477ECC96A5F46C28100A5BB /* IntervalTimerManager.swift */; };
 		EC8B587B3D4E4CD492538D32 /* IntervalTimerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89E94D5D65ED408BB333AF32 /* IntervalTimerView.swift */; };
 /* End PBXBuildFile section */
@@ -57,6 +59,8 @@
 		BB1122334455667788990011 /* SubscriptionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionManager.swift; sourceTree = "<group>"; };
 		C477ECC96A5F46C28100A5BB /* IntervalTimerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntervalTimerManager.swift; sourceTree = "<group>"; };
 		DD1122334455667788990011 /* PaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallView.swift; sourceTree = "<group>"; };
+		A7E1000000000000000000B2 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A7E1000000000000000000B1 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -127,6 +131,8 @@
 				89E94D5D65ED408BB333AF32 /* IntervalTimerView.swift */,
 				BB1122334455667788990011 /* SubscriptionManager.swift */,
 				DD1122334455667788990011 /* PaywallView.swift */,
+				A7E1000000000000000000B2 /* SettingsView.swift */,
+				A7E1000000000000000000B1 /* Theme.swift */,
 				21ECFDF12B99AE9F00E90595 /* Assets.xcassets */,
 				21ECFDF32B99AE9F00E90595 /* Preview Content */,
 			);
@@ -267,6 +273,8 @@
 				EC8B587B3D4E4CD492538D32 /* IntervalTimerView.swift in Sources */,
 				AA1122334455667788990011 /* SubscriptionManager.swift in Sources */,
 				CC1122334455667788990011 /* PaywallView.swift in Sources */,
+				A7E1000000000000000000A2 /* SettingsView.swift in Sources */,
+				A7E1000000000000000000A1 /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

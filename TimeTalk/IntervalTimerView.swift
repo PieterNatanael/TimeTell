@@ -11,6 +11,7 @@ struct IntervalTimerView: View {
 
     @StateObject private var manager = IntervalTimerManager()
     @EnvironmentObject var subscriptionManager: SubscriptionManager
+    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
 
     @State private var selectedMinutes = 0
     @State private var selectedSeconds = 30
@@ -31,38 +32,11 @@ struct IntervalTimerView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)), .clear],
-                startPoint: .top, endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            theme.backgroundGradient
+                .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Title
-                HStack {
-                    Text("Chime")
-                        .font(.largeTitle.bold())
-                        .foregroundColor(.white)
-                        .shadow(color: .white.opacity(0.25), radius: 2, x: 0, y: 0)
-                        .shadow(color: .white.opacity(0.10), radius: 8, x: 0, y: 0)
-                        .shadow(color: Color(red: 0.3, green: 0.65, blue: 1).opacity(0.18), radius: 2, x: 0, y: 1)
-                        .padding()
-                    Spacer()
-                    if !subscriptionManager.isPremium {
-                        Button {
-                            showPaywall = true
-                        } label: {
-                            Text("Premium")
-                                .font(.subheadline.bold())
-                                .foregroundColor(Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 7)
-                                .background(Color.white)
-                                .cornerRadius(20)
-                        }
-                        .padding(.trailing)
-                    }
-                }
+                ScreenHeader(title: "Chime")
 
                 if manager.isRunning || manager.isPaused {
                     runningView
@@ -110,12 +84,8 @@ struct IntervalTimerView: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(isSelected(preset) ? Color.white : Color.white.opacity(0.2))
-                            .foregroundColor(
-                                isSelected(preset)
-                                    ? Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1))
-                                    : .white
-                            )
+                            .background(isSelected(preset) ? theme.buttonFill : Color.white.opacity(0.2))
+                            .foregroundColor(isSelected(preset) ? theme.buttonText : .white)
                             .cornerRadius(12)
                     }
                 }
@@ -243,8 +213,8 @@ struct IntervalTimerView: View {
                     .font(.title)
                     .padding()
                     .frame(width: 233)
-                    .foregroundColor(manager.isRunning ? .white : .black)
-                    .background(manager.isRunning ? Color.red.opacity(0.85) : Color.white)
+                    .foregroundColor(manager.isRunning ? .white : theme.buttonText)
+                    .background(manager.isRunning ? Color.red.opacity(0.85) : theme.buttonFill)
                     .cornerRadius(25)
             }
             .padding(.horizontal)

@@ -15,6 +15,7 @@ struct NotesView: View {
     @State private var selectedNote: Worry?
     @State private var newNoteText = ""
     @State private var soundEffect: AVAudioPlayer?
+    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
 
     // MARK: - Formatters
     private let dateFormatter: DateFormatter = {
@@ -25,20 +26,11 @@ struct NotesView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)), .clear], startPoint: .top, endPoint: .bottom)
+            theme.backgroundGradient
                 .ignoresSafeArea()
 
             VStack {
-                HStack {
-                    Text("Time Tell Notes")
-                        .font(.largeTitle.bold())
-                        .foregroundColor(.white)
-                        .shadow(color: .white.opacity(0.25), radius: 2, x: 0, y: 0)
-                        .shadow(color: .white.opacity(0.10), radius: 8, x: 0, y: 0)
-                        .shadow(color: Color(red: 0.3, green: 0.65, blue: 1).opacity(0.18), radius: 2, x: 0, y: 1)
-                        .padding()
-                    Spacer()
-                }
+                ScreenHeader(title: "Time Tell Notes", showsPremium: false)
 
                 List {
                     ForEach(viewModel.notes) { note in
@@ -51,7 +43,7 @@ struct NotesView: View {
                                 Button(action: { viewModel.toggleRealized(for: note) }) {
                                     Image(systemName: note.realized ? "checkmark.circle.fill" : "circle")
                                         .font(.title2)
-                                        .foregroundColor(note.realized ? Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)) : .primary)
+                                        .foregroundColor(note.realized ? theme.highlight : .primary)
                                 }
                                 .buttonStyle(BorderlessButtonStyle())
 
@@ -61,11 +53,11 @@ struct NotesView: View {
                                 }) {
                                     Image(systemName: "trash")
                                         .font(.title3.bold())
-                                        .foregroundColor(Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)))
+                                        .foregroundColor(theme.highlight)
                                 }
                                 .buttonStyle(BorderlessButtonStyle())
                             }
-                            .foregroundColor(note.realized ? Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)) : .primary)
+                            .foregroundColor(note.realized ? theme.highlight : .primary)
                         }
                     }
                     .onDelete { offsets in
@@ -81,8 +73,8 @@ struct NotesView: View {
                     Text("Save Notes")
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)))
-                        .foregroundColor(.white)
+                        .background(theme.highlight)
+                        .foregroundColor(theme.onHighlight)
                         .font(.title3.bold())
                         .cornerRadius(10)
                         .padding()

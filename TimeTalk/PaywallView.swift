@@ -10,7 +10,8 @@ struct PaywallView: View {
     @EnvironmentObject var subscriptionManager: SubscriptionManager
     @Environment(\.presentationMode) var presentationMode
 
-    private let blue = Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1))
+    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
+    private var blue: Color { theme.accent }
     private let privacyURL = URL(string: "https://github.com/PieterNatanael/TimeTell/blob/main/README.md")!
     private let termsURL   = URL(string: "https://github.com/PieterNatanael/TimeTell/blob/main/TERMS.md")!
 
@@ -102,7 +103,7 @@ struct PaywallView: View {
                         Task { await subscriptionManager.restorePurchases() }
                     }
                     .font(.footnote)
-                    .foregroundColor(blue)
+                    .foregroundColor(theme.highlight)
                     .padding(.top, 20)
                     .padding(.bottom, 12)
 
@@ -116,7 +117,7 @@ struct PaywallView: View {
                         Cancellation takes effect at the end of the current billing period.
                         """)
                         .font(.caption2)
-                        .foregroundColor(blue.opacity(0.8))
+                        .foregroundColor(theme.highlight.opacity(0.8))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 24)
                         .padding(.bottom, 12)
@@ -128,7 +129,7 @@ struct PaywallView: View {
                         Link("Terms of Use", destination: termsURL)
                     }
                     .font(.caption2)
-                    .foregroundColor(blue)
+                    .foregroundColor(theme.highlight)
                     .padding(.bottom, 32)
                 }
             }
@@ -154,7 +155,8 @@ struct PaywallView: View {
 private struct BenefitRow: View {
     let icon: String
     let text: String
-    private let blue = Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1))
+    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
+    private var blue: Color { theme.accent }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -179,7 +181,8 @@ private struct PlanButton: View {
     let product: Product
     let action: () -> Void
 
-    private let blue = Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1))
+    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
+    private var blue: Color { theme.accent }
 
     private var priceString: String { product.displayPrice }
 

@@ -6,9 +6,11 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct MainAppView: View {
     @State private var selectedTab = 0
+    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -33,39 +35,62 @@ struct MainAppView: View {
                 }
                 .tag(2)
         }
+        .preferredColorScheme(theme.colorScheme)
         .onAppear {
-            applyTabBarAppearance()
+            applyTabBarAppearance(for: theme)
+        }
+        .onChange(of: theme) { newTheme in
+            applyTabBarAppearance(for: newTheme)
         }
     }
 
     // MARK: - Tab Bar Styling
 
-    private func applyTabBarAppearance() {
+    private func applyTabBarAppearance(for theme: AppTheme) {
         let appearance = UITabBarAppearance()
         appearance.configureWithOpaqueBackground()
 
-        // Gradient background: light blue at top → white at bottom,
-        // continuing the app's blue-to-white gradient naturally.
+        // Gradient background: a light tint of the theme color at the top,
+        // fading to the base color, continuing the screen's gradient.
         appearance.backgroundColor = UIColor.clear
-        appearance.backgroundImage = makeGradientImage()
+        appearance.backgroundImage = makeGradientImage(for: theme)
         appearance.shadowColor = .clear   // remove the default hairline separator
 
-        // Selected icon/label: the app's blue
-        let blue = UIColor(red: 0, green: 0.5898, blue: 1, alpha: 1)
-        appearance.stackedLayoutAppearance.selected.iconColor = blue
-        appearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: blue]
+        // Selected icon/label: the theme color
+        let selected = theme.uiHighlight
+        appearance.stackedLayoutAppearance.selected.iconColor = selected
+        appearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: selected]
 
         // Unselected: muted gray
         let gray = UIColor.systemGray
         appearance.stackedLayoutAppearance.normal.iconColor = gray
         appearance.stackedLayoutAppearance.normal.titleTextAttributes = [.foregroundColor: gray]
 
+        // New tab bars pick this up from the appearance proxy; the one already
+        // on screen has to be updated directly for a live theme change.
         UITabBar.appearance().standardAppearance = appearance
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                for bar in Self.tabBars(in: window) {
+                    // SwiftUI gives each tab item its own copy of the appearance,
+                    // so the items need the new one too, not just the bar.
+                    bar.standardAppearance = appearance
+                    bar.items?.forEach { $0.standardAppearance = appearance }
+                    bar.tintColor = selected
+                }
+            }
+        }
     }
 
-    /// Builds a UIImage with a vertical gradient matching the app's palette:
-    /// light blue (top of tab bar) → white (bottom).
-    private func makeGradientImage() -> UIImage {
+    private static func tabBars(in view: UIView) -> [UITabBar] {
+        if let bar = view as? UITabBar { return [bar] }
+        return view.subviews.flatMap { tabBars(in: $0) }
+    }
+
+    /// Builds a UIImage with a vertical gradient matching the theme:
+    /// theme tint (top of tab bar) → base color (bottom).
+    private func makeGradientImage(for theme: AppTheme) -> UIImage {
         let width = UIScreen.main.bounds.width
         let height: CGFloat = 83   // standard tab bar height incl. safe area
         let size = CGSize(width: width, height: height)
@@ -77,10 +102,9 @@ struct MainAppView: View {
             return UIImage()
         }
 
-        let blue = UIColor(red: 0, green: 0.5898, blue: 1, alpha: 1)
         let colors = [
-            blue.withAlphaComponent(0.18).cgColor,
-            UIColor.white.cgColor
+            theme.uiHighlight.withAlphaComponent(0.18).cgColor,
+            theme.uiTabBarBase.cgColor
         ] as CFArray
 
         guard let gradient = CGGradient(

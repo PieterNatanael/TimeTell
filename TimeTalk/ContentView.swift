@@ -11,6 +11,7 @@ struct ContentView: View {
 
     @StateObject private var timerManager = TimerManager()
     @EnvironmentObject var subscriptionManager: SubscriptionManager
+    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
 
     @State private var ringProgress: Double = 0
     @State private var showPaywall = false
@@ -19,38 +20,11 @@ struct ContentView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)), .clear],
-                startPoint: .top, endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            theme.backgroundGradient
+                .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Title
-                HStack {
-                    Text("Time Tell")
-                        .font(.largeTitle.bold())
-                        .foregroundColor(.white)
-                        .shadow(color: .white.opacity(0.25), radius: 2, x: 0, y: 0)
-                        .shadow(color: .white.opacity(0.10), radius: 8, x: 0, y: 0)
-                        .shadow(color: Color(red: 0.3, green: 0.65, blue: 1).opacity(0.18), radius: 2, x: 0, y: 1)
-                        .padding()
-                    Spacer()
-                    if !subscriptionManager.isPremium {
-                        Button {
-                            showPaywall = true
-                        } label: {
-                            Text("Premium")
-                                .font(.subheadline.bold())
-                                .foregroundColor(Color(#colorLiteral(red: 0, green: 0.5898008943, blue: 1, alpha: 1)))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 7)
-                                .background(Color.white)
-                                .cornerRadius(20)
-                        }
-                        .padding(.trailing)
-                    }
-                }
+                ScreenHeader(title: "Time Tell")
 
                 Spacer()
 
@@ -117,8 +91,8 @@ struct ContentView: View {
                         .font(.title)
                         .padding()
                         .frame(width: 233)
-                        .foregroundColor(timerManager.isTimerRunning ? .white : .black)
-                        .background(timerManager.isTimerRunning ? Color.red.opacity(0.85) : Color.white)
+                        .foregroundColor(timerManager.isTimerRunning ? .white : theme.buttonText)
+                        .background(timerManager.isTimerRunning ? Color.red.opacity(0.85) : theme.buttonFill)
                         .cornerRadius(25)
                 }
                 .padding(.bottom, 32)
