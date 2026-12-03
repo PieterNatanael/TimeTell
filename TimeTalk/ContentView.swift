@@ -12,6 +12,7 @@ struct ContentView: View {
     @StateObject private var timerManager = TimerManager()
     @EnvironmentObject var subscriptionManager: SubscriptionManager
     @CurrentTheme private var theme
+    @CurrentClockFace private var clockFace
 
     @State private var ringProgress: Double = 0
     @State private var showSupport = false
@@ -29,40 +30,15 @@ struct ContentView: View {
 
                 Spacer()
 
-                // Arc ring + timer
-                ZStack {
-                    // Faint track
-                    Circle()
-                        .stroke(Color.white.opacity(0.15), lineWidth: 25)
-                        .frame(width: 280, height: 280)
-
-                    // Speech-progress arc (fills toward the next announcement)
-                    Circle()
-                        .trim(from: 0, to: ringProgress)
-                        .stroke(
-                            Color.white.opacity(0.85),
-                            style: StrokeStyle(lineWidth: 8, lineCap: .round)
-                        )
-                        .rotationEffect(.degrees(-90))
-                        .animation(.easeInOut(duration: 0.4), value: ringProgress)
-                        .frame(width: 280, height: 280)
-
-                    // Center: time + hint
-                    VStack(spacing: 8) {
-                        Text(TimerManager.displayString(for: timerManager.elapsed))
-                            .font(.system(size: 80, weight: .thin, design: .rounded))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.5)
-                            .frame(maxWidth: 230)
-
-                        Text("speaks every \(TimerManager.intervalLabel(timerManager.announceEvery))")
-                            .font(.subheadline)
-                            .foregroundColor(.white.opacity(0.5))
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(accessibilityTime)
-                }
+                // Ring + time, drawn in the chosen clock face
+                ClockFaceView(
+                    face: clockFace,
+                    progress: ringProgress,
+                    time: TimerManager.displayString(for: timerManager.elapsed),
+                    caption: "speaks every \(TimerManager.intervalLabel(timerManager.announceEvery))"
+                )
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(accessibilityTime)
 
                 Spacer()
 

@@ -10,6 +10,7 @@ struct SettingsView: View {
     @EnvironmentObject var subscriptionManager: SubscriptionManager
     @AppStorage(AppTheme.storageKey) private var chosenTheme: AppTheme = .ocean
     @CurrentTheme private var theme
+    @CurrentClockFace private var clockFace
     @Environment(\.dismiss) private var dismiss
 
     @State private var showSupport = false
@@ -104,6 +105,28 @@ struct SettingsView: View {
                 .accessibilityAddTraits(option == theme ? .isSelected : [])
                 .accessibilityHint(locked ? "Supporter extra. Opens Support TimeTell." : "")
             }
+
+            NavigationLink {
+                ClockFacePickerView().environmentObject(subscriptionManager)
+            } label: {
+                extraRow("Clock face", systemImage: "timer", value: clockFace.name)
+            }
+
+            NavigationLink {
+                AppIconPickerView().environmentObject(subscriptionManager)
+            } label: {
+                extraRow("App icon", systemImage: "app.badge", value: AppIconOption.current.name)
+            }
+        }
+    }
+
+    private func extraRow(_ title: String, systemImage: String, value: String) -> some View {
+        HStack {
+            Label(title, systemImage: systemImage)
+                .foregroundColor(.primary)
+            Spacer()
+            Text(value)
+                .foregroundColor(.secondary)
         }
     }
 
@@ -155,7 +178,7 @@ struct SettingsView: View {
             Text("Support")
         } footer: {
             if !subscriptionManager.isSupporter {
-                Text("Every feature is free. Supporters keep it that way, and get the Sunset, Forest and Lavender themes as thanks.")
+                Text("Every feature is free. Supporters keep it that way, and get extra themes, clock faces and app icons as thanks.")
             }
         }
     }

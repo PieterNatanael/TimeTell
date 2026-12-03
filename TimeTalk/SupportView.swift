@@ -227,6 +227,8 @@ struct SupportView: View {
             VStack(alignment: .leading, spacing: 12) {
                 sectionTitle("Supporter extras")
                 extraRow("paintpalette.fill", "Three extra color themes: Sunset, Forest and Lavender")
+                extraRow("timer", "Four extra clock faces: Ticks, Dots, Bold and Elegant")
+                extraRow("app.badge.fill", "Four extra app icons to match the themes")
                 extraRow("heart.fill", "A Supporter badge in Settings")
             }
             .padding()

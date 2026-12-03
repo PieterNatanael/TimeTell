@@ -11,6 +11,8 @@ import UIKit
 struct MainAppView: View {
     @State private var selectedTab = 0
     @CurrentTheme private var theme
+    @EnvironmentObject private var subscriptionManager: SubscriptionManager
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -41,6 +43,14 @@ struct MainAppView: View {
         }
         .onChange(of: theme) { newTheme in
             applyTabBarAppearance(for: newTheme)
+        }
+        // Themes and clock faces fall back on their own; the app icon has
+        // to be put back explicitly if support has ended.
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { AppIconOption.resetIfLocked(isSupporter: subscriptionManager.isSupporter) }
+        }
+        .onChange(of: subscriptionManager.isSupporter) { supporter in
+            AppIconOption.resetIfLocked(isSupporter: supporter)
         }
     }
 
