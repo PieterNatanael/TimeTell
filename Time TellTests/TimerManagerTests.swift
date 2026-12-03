@@ -1,0 +1,118 @@
+//
+//  TimerManagerTests.swift
+//  Time TellTests
+//
+//  The TimeTell tab's talking stopwatch, driven by a fake clock and a
+//  fake speaker so the tests run instantly and nothing plays out loud.
+//
+
+import XCTest
+@testable import Time_Tell
+
+final class TimerManagerTests: XCTestCase {
+
+    private var clock = Date(timeIntervalSince1970: 1_000_000)
+    private var spoken: [String] = []
+    private var timer: TimerManager!
+
+    override func setUp() {
+        super.setUp()
+        spoken = []
+        timer = TimerManager(now: { [unowned self] in self.clock })
+        timer.speak = { [unowned self] in self.spoken.append($0) }
+    }
+
+    override func tearDown() {
+        timer.resetTimer()
+        timer = nil
+        super.tearDown()
+    }
+
+    private func advance(_ seconds: TimeInterval) {
+        clock += seconds
+        timer.tick()
+    }
+
+    // MARK: - Spoken phrases
+
+    func testSpokenPhrases() {
+        XCTAssertNil(TimerManager.spokenPhrase(for: 0))
+        XCTAssertEqual(TimerManager.spokenPhrase(for: 30), "30 seconds")
+        XCTAssertEqual(TimerManager.spokenPhrase(for: 60), "1 minute")
+        XCTAssertEqual(TimerManager.spokenPhrase(for: 90), "1 minute and 30 seconds")
+        XCTAssertEqual(TimerManager.spokenPhrase(for: 150), "2 minutes and 30 seconds")
+        XCTAssertEqual(TimerManager.spokenPhrase(for: 3600), "1 hour")
+        XCTAssertEqual(TimerManager.spokenPhrase(for: 3630), "1 hour and 30 seconds")
+        XCTAssertEqual(TimerManager.spokenPhrase(for: 3660), "1 hour, 1 minute")
+        XCTAssertEqual(TimerManager.spokenPhrase(for: 7290), "2 hours, 1 minute and 30 seconds")
+    }
+
+    func testDisplayString() {
+        XCTAssertEqual(TimerManager.displayString(for: 0), "00:00")
+        XCTAssertEqual(TimerManager.displayString(for: 450), "07:30")
+        XCTAssertEqual(TimerManager.displayString(for: 3599), "59:59")
+        XCTAssertEqual(TimerManager.displayString(for: 4050), "1:07:30")
+    }
+
+    // MARK: - Clock
+
+    func testElapsedComesFromTheClock() {
+        timer.startTimer()
+        advance(29.6)
+        XCTAssertEqual(timer.elapsed, 29)
+        XCTAssertTrue(spoken.isEmpty)
+
+        advance(0.5)
+        XCTAssertEqual(timer.elapsed, 30)
+        XCTAssertEqual(spoken, ["30 seconds"])
+    }
+
+    /// Ticks can arrive late or not at all; the time must still be right.
+    func testMissedTicksDoNotSlowTheClock() {
+        timer.startTimer()
+        advance(61)
+        XCTAssertEqual(timer.elapsed, 61)
+        XCTAssertEqual(spoken, ["1 minute"], "only the latest mark is spoken")
+    }
+
+    /// After the app was suspended, don't announce a time that is already wrong.
+    func testStaleMarkIsNotSpoken() {
+        timer.startTimer()
+        advance(80)
+        XCTAssertEqual(timer.elapsed, 80)
+        XCTAssertTrue(spoken.isEmpty, "the 60-second mark is 20 seconds old")
+
+        advance(10)
+        XCTAssertEqual(spoken, ["1 minute and 30 seconds"])
+    }
+
+    /// The old timer stopped silently at 60:00.
+    func testKeepsRunningPastOneHour() {
+        timer.startTimer()
+        for _ in 0..<121 { advance(30) }
+        XCTAssertTrue(timer.isTimerRunning)
+        XCTAssertEqual(timer.elapsed, 3630)
+        XCTAssertEqual(spoken.last, "1 hour and 30 seconds")
+    }
+
+    func testSafetyStopAfterTwelveHours() {
+        timer.startTimer()
+        advance(TimeInterval(TimerManager.safetyLimit))
+        XCTAssertFalse(timer.isTimerRunning)
+        XCTAssertEqual(spoken.last, "TimeTell stopped after 12 hours")
+    }
+
+    func testPauseKeepsTimeAndResetClearsIt() {
+        timer.startTimer()
+        advance(45)
+        timer.pauseTimer()
+        clock += 600   // time while paused doesn't count
+        timer.startTimer()
+        advance(15)
+        XCTAssertEqual(timer.elapsed, 60)
+
+        timer.resetTimer()
+        XCTAssertEqual(timer.elapsed, 0)
+        XCTAssertFalse(timer.isTimerRunning)
+    }
+}

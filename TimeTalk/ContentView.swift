@@ -49,9 +49,12 @@ struct ContentView: View {
 
                     // Center: time + hint
                     VStack(spacing: 8) {
-                        Text(String(format: "%02d:%02d", timerManager.minutes, timerManager.seconds))
+                        Text(TimerManager.displayString(for: timerManager.elapsed))
                             .font(.system(size: 80, weight: .thin, design: .rounded))
                             .foregroundColor(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                            .frame(maxWidth: 230)
 
                         Text("speaks every 30s")
                             .font(.subheadline)
@@ -77,13 +80,14 @@ struct ContentView: View {
                 // Single button — Start / Stop (Stop resets automatically)
                 Button(action: {
                     if timerManager.isTimerRunning {
-                        let sessionSeconds = timerManager.minutes * 60 + timerManager.seconds
+                        let sessionSeconds = timerManager.elapsed
                         timerManager.resetTimer()
                         withAnimation {
                             showTipLine = GoodMoments.shouldMentionSupport(afterSessionSeconds: sessionSeconds)
                         }
                     } else {
                         showTipLine = false
+                        timerManager.resetTimer()   // clears a timer stopped by the safety limit
                         timerManager.startTimer()
                     }
                 }) {
@@ -102,13 +106,12 @@ struct ContentView: View {
             SupportView()
                 .environmentObject(subscriptionManager)
         }
-        // Reset when the user switches away to another tab
+        // The timer keeps running (and talking) while another tab is open.
         .onDisappear {
-            timerManager.resetTimer()
             showTipLine = false
         }
         // Keep ring in sync every second
-        .onChange(of: timerManager.seconds) { _ in
+        .onChange(of: timerManager.elapsed) { _ in
             updateRing()
         }
         .onChange(of: timerManager.isTimerRunning) { running in
@@ -125,7 +128,7 @@ struct ContentView: View {
     /// Computes where we are within the current 30-second speech cycle (0 → 1).
     /// Disables animation on reset so the arc snaps back cleanly instead of sweeping backwards.
     private func updateRing() {
-        let total = timerManager.minutes * 60 + timerManager.seconds
+        let total = timerManager.elapsed
         let newProgress = Double(total % 30) / 30.0
 
         if newProgress < ringProgress - 0.5 {

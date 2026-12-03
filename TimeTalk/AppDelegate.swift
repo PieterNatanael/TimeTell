@@ -40,13 +40,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         endBackgroundTask()
     }
 
-    /// Initializes the audio session for playback mode with a spoken audio category.
-    /// This setup ensures the app can play audio even in the background.
+    /// Sets up the audio session so the timers can speak in the background.
+    /// `.mixWithOthers` lets the user's music or podcast keep playing under the
+    /// announcements. The session is only activated when a timer starts, so
+    /// opening the app never interrupts anything.
     private func initializeAudioSession() {
         let audioSession = AVAudioSession.sharedInstance()
         do {
-            try audioSession.setCategory(.playback, mode: .spokenAudio)
-            try audioSession.setActive(true)
+            try audioSession.setCategory(.playback, mode: .spokenAudio, options: [.mixWithOthers])
         } catch {
             print("Failed to set audio session category: \(error.localizedDescription)")
         }
