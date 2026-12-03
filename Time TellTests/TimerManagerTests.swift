@@ -20,10 +20,12 @@ final class TimerManagerTests: XCTestCase {
         spoken = []
         timer = TimerManager(now: { [unowned self] in self.clock })
         timer.speak = { [unowned self] in self.spoken.append($0) }
+        timer.announceEvery = TimerManager.defaultInterval
     }
 
     override func tearDown() {
         timer.resetTimer()
+        timer.announceEvery = TimerManager.defaultInterval
         timer = nil
         super.tearDown()
     }
@@ -114,5 +116,71 @@ final class TimerManagerTests: XCTestCase {
         timer.resetTimer()
         XCTAssertEqual(timer.elapsed, 0)
         XCTAssertFalse(timer.isTimerRunning)
+        XCTAssertFalse(timer.isPaused)
+    }
+
+    // MARK: - Pause
+
+    func testPauseAndResumeStates() {
+        XCTAssertFalse(timer.isPaused)
+        timer.startTimer()
+        advance(20)
+        timer.pauseTimer()
+        XCTAssertTrue(timer.isPaused)
+        XCTAssertFalse(timer.isTimerRunning)
+        XCTAssertEqual(timer.elapsed, 20)
+
+        timer.startTimer()
+        XCTAssertFalse(timer.isPaused)
+        advance(10)
+        XCTAssertEqual(spoken, ["30 seconds"], "the mark after a resume is still spoken")
+    }
+
+    func testSafetyStopEndsTheSessionRatherThanPausing() {
+        timer.startTimer()
+        advance(TimeInterval(TimerManager.safetyLimit))
+        XCTAssertFalse(timer.isPaused)
+    }
+
+    // MARK: - Interval choice
+
+    func testFifteenSecondInterval() {
+        timer.announceEvery = 15
+        timer.startTimer()
+        advance(15); advance(15); advance(15)
+        XCTAssertEqual(spoken, ["15 seconds", "30 seconds", "45 seconds"])
+    }
+
+    func testFiveMinuteIntervalStaysQuietInBetween() {
+        timer.announceEvery = 300
+        timer.startTimer()
+        for _ in 0..<19 { advance(15) }
+        XCTAssertTrue(spoken.isEmpty)
+        advance(15)
+        XCTAssertEqual(spoken, ["5 minutes"])
+    }
+
+    /// Going from 5 min to 15 s mid-session must not announce every missed mark.
+    func testChangingIntervalMidSessionDoesNotBurst() {
+        timer.announceEvery = 300
+        timer.startTimer()
+        advance(100)
+        timer.announceEvery = 15
+        advance(1)
+        XCTAssertTrue(spoken.isEmpty)
+        advance(4)   // 105 = 7 × 15
+        XCTAssertEqual(spoken, ["1 minute and 45 seconds"])
+    }
+
+    func testIntervalIsSavedAndInvalidValuesFallBack() {
+        timer.announceEvery = 60
+        XCTAssertEqual(TimerManager().announceEvery, 60)
+
+        timer.announceEvery = 7
+        XCTAssertEqual(timer.announceEvery, TimerManager.defaultInterval)
+    }
+
+    func testIntervalLabels() {
+        XCTAssertEqual(TimerManager.intervalChoices.map(TimerManager.intervalLabel), ["15s", "30s", "1 min", "5 min"])
     }
 }

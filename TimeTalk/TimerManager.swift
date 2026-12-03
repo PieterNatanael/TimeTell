@@ -4,8 +4,9 @@
 //
 //  Created by Pieter Yoshua Natanael on 15/02/25.
 //
-//  The talking stopwatch on the TimeTell tab. Every 30 seconds it says the
-//  elapsed time out loud ("1 minute and 30 seconds").
+//  The talking stopwatch on the TimeTell tab. Every 15 s, 30 s, 1 min or
+//  5 min (the user's choice) it says the elapsed time out loud
+//  ("1 minute and 30 seconds"). It can be paused and resumed.
 //
 //  Elapsed time is measured from the start date, not by counting timer
 //  ticks, so it stays right even if iOS delays ticks or briefly suspends
@@ -21,8 +22,10 @@ final class TimerManager: ObservableObject {
 
     // MARK: - Settings
 
-    /// How often the time is spoken, in seconds.
-    static let announceEvery = 30
+    /// How often the time can be spoken, in seconds.
+    static let intervalChoices = [15, 30, 60, 300]
+    static let defaultInterval = 30
+    static let intervalKey = "TimeTell.announceEvery"
     /// A mark this many seconds late (e.g. the app was suspended) is skipped
     /// rather than announcing a time that is already wrong.
     static let lateTolerance = 5
@@ -33,6 +36,19 @@ final class TimerManager: ObservableObject {
 
     @Published private(set) var elapsed: Int = 0
     @Published private(set) var isTimerRunning: Bool = false
+    /// Stopped part-way through a session; Resume carries on from `elapsed`.
+    @Published private(set) var isPaused: Bool = false
+
+    /// How often the time is spoken, in seconds. Saved, and can change mid-session.
+    @Published var announceEvery: Int {
+        didSet {
+            if !Self.intervalChoices.contains(announceEvery) { announceEvery = Self.defaultInterval }
+            UserDefaults.standard.set(announceEvery, forKey: Self.intervalKey)
+            // Count marks in the new unit from here on, so switching from
+            // 5 min to 15 s doesn't announce a burst of missed marks.
+            lastAnnouncedMark = elapsed / announceEvery
+        }
+    }
 
     var minutes: Int { elapsed / 60 }
     var seconds: Int { elapsed % 60 }
@@ -60,6 +76,8 @@ final class TimerManager: ObservableObject {
 
     init(now: @escaping () -> Date = Date.init) {
         self.now = now
+        let saved = UserDefaults.standard.integer(forKey: Self.intervalKey)
+        announceEvery = Self.intervalChoices.contains(saved) ? saved : Self.defaultInterval
         speak = { [weak self] text in self?.say(text) }
         observeAudioInterruptions()
     }
@@ -74,6 +92,7 @@ final class TimerManager: ObservableObject {
     func startTimer() {
         guard !isTimerRunning else { return }
         isTimerRunning = true
+        isPaused = false
         startDate = now()
         UIApplication.shared.isIdleTimerDisabled = true
         startKeepAlive()
@@ -92,6 +111,7 @@ final class TimerManager: ObservableObject {
         if let startDate { accumulated += now().timeIntervalSince(startDate) }
         startDate = nil
         isTimerRunning = false
+        isPaused = true
         ticker?.cancel()
         ticker = nil
         UIApplication.shared.isIdleTimerDisabled = false
@@ -100,6 +120,7 @@ final class TimerManager: ObservableObject {
 
     func resetTimer() {
         pauseTimer()
+        isPaused = false
         accumulated = 0
         lastAnnouncedMark = 0
         elapsed = 0
@@ -113,10 +134,10 @@ final class TimerManager: ObservableObject {
         let total = Int(accumulated + now().timeIntervalSince(startDate))
         if total != elapsed { elapsed = total }
 
-        let mark = total / Self.announceEvery
+        let mark = total / announceEvery
         if mark > lastAnnouncedMark {
             lastAnnouncedMark = mark
-            let markSeconds = mark * Self.announceEvery
+            let markSeconds = mark * announceEvery
             if total - markSeconds <= Self.lateTolerance,
                let phrase = Self.spokenPhrase(for: markSeconds) {
                 speak(phrase)
@@ -126,6 +147,7 @@ final class TimerManager: ObservableObject {
         if total >= Self.safetyLimit {
             speak("TimeTell stopped after \(Self.safetyLimit / 3600) hours")
             pauseTimer()
+            isPaused = false   // the session is over; Start begins a new one
         }
     }
 
@@ -148,6 +170,11 @@ final class TimerManager: ObservableObject {
         guard seconds > 0 else { return main }
         let secondsPart = unit(seconds, "second")
         return main.isEmpty ? secondsPart : "\(main) and \(secondsPart)"
+    }
+
+    /// "15s", "30s", "1 min", "5 min" for the interval picker.
+    static func intervalLabel(_ seconds: Int) -> String {
+        seconds < 60 ? "\(seconds)s" : "\(seconds / 60) min"
     }
 
     /// Elapsed time for the display: "07:30", or "1:07:30" after an hour.
