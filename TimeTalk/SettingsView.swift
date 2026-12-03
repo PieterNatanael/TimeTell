@@ -15,6 +15,7 @@ struct SettingsView: View {
     @AppStorage(SpeechVoice.storageKey) private var voiceID = ""
     @AppStorage(ChimeSound.storageKey) private var chimeSoundID = ChimeSound.bell.rawValue
     @AppStorage(AutoStop.storageKey) private var autoStop: AutoStop = AutoStop.defaultChoice
+    @AppStorage(ScreenAwake.storageKey) private var keepScreenOn = true
     @Environment(\.dismiss) private var dismiss
 
     @State private var showSupport = false
@@ -197,10 +198,15 @@ struct SettingsView: View {
             } label: {
                 Label("Stop after", systemImage: "moon.zzz")
             }
+
+            Toggle(isOn: $keepScreenOn) {
+                Label("Keep screen on", systemImage: "sun.max")
+            }
+            .onChange(of: keepScreenOn) { _ in ScreenAwake.update() }
         } header: {
             Text("Timers")
         } footer: {
-            Text("TimeTell and Chime sessions stop by themselves, so a forgotten timer doesn't drain your battery. Pauses don't count, and you'll hear a warning a minute before. Sessions always stop after 12 hours.")
+            Text("TimeTell and Chime sessions stop by themselves, so a forgotten timer doesn't drain your battery. Pauses don't count, and you'll hear a warning a minute before. Sessions always stop after 12 hours.\n\nTurn off Keep screen on to let your iPhone lock as usual during a session. You still hear the time.")
         }
     }
 

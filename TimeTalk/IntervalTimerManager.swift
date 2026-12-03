@@ -93,6 +93,7 @@ final class IntervalTimerManager: ObservableObject {
     }
 
     deinit {
+        ScreenAwake.release(self)
         ticker?.cancel()
         observers.forEach(NotificationCenter.default.removeObserver)
     }
@@ -118,7 +119,7 @@ final class IntervalTimerManager: ObservableObject {
         isPaused = true
         ticker?.cancel()
         ticker = nil
-        UIApplication.shared.isIdleTimerDisabled = false
+        ScreenAwake.release(self)
         stopKeepAlive()
     }
 
@@ -155,7 +156,7 @@ final class IntervalTimerManager: ObservableObject {
         isRunning = true
         isPaused = false
         startDate = now()
-        UIApplication.shared.isIdleTimerDisabled = true
+        ScreenAwake.hold(self)
         startKeepAlive()
 
         // Tick often so the display changes close to the real second boundary;
@@ -243,7 +244,7 @@ final class IntervalTimerManager: ObservableObject {
         elapsed = 0
         intervalCount = 0
         secondsRemaining = intervalSeconds
-        UIApplication.shared.isIdleTimerDisabled = false
+        ScreenAwake.release(self)
 
         playChime()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.speak(text) }

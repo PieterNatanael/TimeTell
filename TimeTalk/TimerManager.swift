@@ -88,6 +88,7 @@ final class TimerManager: ObservableObject {
     }
 
     deinit {
+        ScreenAwake.release(self)
         ticker?.cancel()
         observers.forEach(NotificationCenter.default.removeObserver)
     }
@@ -104,7 +105,7 @@ final class TimerManager: ObservableObject {
         isTimerRunning = true
         isPaused = false
         startDate = now()
-        UIApplication.shared.isIdleTimerDisabled = true
+        ScreenAwake.hold(self)
         startKeepAlive()
 
         // Tick often so the display changes close to the real second boundary;
@@ -124,7 +125,7 @@ final class TimerManager: ObservableObject {
         isPaused = true
         ticker?.cancel()
         ticker = nil
-        UIApplication.shared.isIdleTimerDisabled = false
+        ScreenAwake.release(self)
         stopKeepAlive()
     }
 
@@ -325,5 +326,41 @@ enum AutoStop: Int, CaseIterable, Identifiable {
         guard !alreadyWarned, total >= warnAt else { return nil }
         alreadyWarned = true
         return total - warnAt <= tolerance ? warningPhrase : nil
+    }
+}
+
+// MARK: - Keep screen on
+
+/// Keeps the phone from auto-locking while a TimeTell or Chime session runs,
+/// if "Keep screen on" is on in Settings (the default). The time is heard
+/// either way: the timers keep running with the screen off.
+enum ScreenAwake {
+    static let storageKey = "KeepScreenOn"
+    /// Replaced in tests.
+    static var defaults: UserDefaults = .standard
+
+    /// Running sessions; the screen stays on while there is at least one,
+    /// so stopping one timer doesn't let the phone lock under the other.
+    private static var holders = Set<ObjectIdentifier>()
+
+    static var isEnabled: Bool { defaults.object(forKey: storageKey) as? Bool ?? true }
+    static var isHeld: Bool { !holders.isEmpty }
+
+    static func hold(_ owner: AnyObject) {
+        holders.insert(ObjectIdentifier(owner))
+        update()
+    }
+
+    static func release(_ owner: AnyObject) {
+        holders.remove(ObjectIdentifier(owner))
+        update()
+    }
+
+    /// Applies the setting now, also when it changes mid-session.
+    static func update() {
+        let keepOn = isHeld && isEnabled
+        if UIApplication.shared.isIdleTimerDisabled != keepOn {
+            UIApplication.shared.isIdleTimerDisabled = keepOn
+        }
     }
 }
