@@ -23,7 +23,7 @@ final class TimerManager: ObservableObject {
     // MARK: - Settings
 
     /// How often the time can be spoken, in seconds.
-    static let intervalChoices = [15, 30, 60, 300]
+    static let intervalChoices = [15, 30, 60]
     static let defaultInterval = 30
     static let intervalKey = "TimeTell.announceEvery"
     /// A mark this many seconds late (e.g. the app was suspended) is skipped

@@ -161,3 +161,76 @@ struct ScreenHeader: View {
         }
     }
 }
+
+// MARK: - Timer controls (TimeTell and Chime tabs)
+
+/// The one big button on both timer tabs: Start, or Stop during a session.
+/// Pausing is done by tapping the clock (see `tapToPause`).
+struct StartStopButton: View {
+    let isActive: Bool
+    var isEnabled = true
+    let action: () -> Void
+
+    @CurrentTheme private var theme
+
+    var body: some View {
+        Button(action: action) {
+            Text(isActive ? "Stop" : "Start")
+                .font(.title)
+                .padding()
+                .frame(width: 233)
+                .foregroundColor(isActive ? .white : theme.buttonText)
+                .background(isActive ? Color.red.opacity(0.85) : theme.buttonFill)
+                .cornerRadius(25)
+        }
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.4)
+        .accessibilityHint(isActive ? "Ends the session and resets" : "")
+    }
+}
+
+/// "Tap the clock to pause", shown for the first few sessions and never
+/// again once someone has paused by tapping.
+enum TapToPauseHint {
+    static let startsKey = "Hints.tapToPauseStarts"
+    static let showForFirstStarts = 3
+
+    static func noteStart(defaults: UserDefaults = .standard) {
+        defaults.set(defaults.integer(forKey: startsKey) + 1, forKey: startsKey)
+    }
+
+    static func notePausedByTap(defaults: UserDefaults = .standard) {
+        defaults.set(showForFirstStarts + 1, forKey: startsKey)
+    }
+
+    static func shouldShow(defaults: UserDefaults = .standard) -> Bool {
+        defaults.integer(forKey: startsKey) <= showForFirstStarts
+    }
+}
+
+struct TapToPauseHintLabel: View {
+    var body: some View {
+        Label("Tap the clock to pause", systemImage: "hand.tap")
+            .font(.subheadline)
+            .foregroundColor(.white.opacity(0.6))
+            .transition(.opacity)
+    }
+}
+
+extension View {
+    /// Makes the clock a big pause/resume button while a session is on.
+    func tapToPause(isActive: Bool, isPaused: Bool, toggle: @escaping () -> Void) -> some View {
+        let run = {
+            guard isActive else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            if !isPaused { TapToPauseHint.notePausedByTap() }
+            toggle()
+        }
+        return self
+            .contentShape(Circle())
+            .onTapGesture(perform: run)
+            .accessibilityAddTraits(isActive ? .isButton : [])
+            .accessibilityHint(isActive ? (isPaused ? "Resumes the session" : "Pauses the session") : "")
+            .accessibilityAction(.default) { run() }
+    }
+}

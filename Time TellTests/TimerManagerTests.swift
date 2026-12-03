@@ -151,25 +151,31 @@ final class TimerManagerTests: XCTestCase {
         XCTAssertEqual(spoken, ["15 seconds", "30 seconds", "45 seconds"])
     }
 
-    func testFiveMinuteIntervalStaysQuietInBetween() {
-        timer.announceEvery = 300
+    func testOneMinuteIntervalStaysQuietInBetween() {
+        timer.announceEvery = 60
         timer.startTimer()
-        for _ in 0..<19 { advance(15) }
+        for _ in 0..<3 { advance(15) }
         XCTAssertTrue(spoken.isEmpty)
         advance(15)
-        XCTAssertEqual(spoken, ["5 minutes"])
+        XCTAssertEqual(spoken, ["1 minute"])
     }
 
-    /// Going from 5 min to 15 s mid-session must not announce every missed mark.
+    /// Going from 1 min to 15 s mid-session must not announce every missed mark.
     func testChangingIntervalMidSessionDoesNotBurst() {
-        timer.announceEvery = 300
+        timer.announceEvery = 60
         timer.startTimer()
-        advance(100)
+        advance(50)
         timer.announceEvery = 15
         advance(1)
         XCTAssertTrue(spoken.isEmpty)
-        advance(4)   // 105 = 7 × 15
-        XCTAssertEqual(spoken, ["1 minute and 45 seconds"])
+        advance(9)   // 60 = 4 × 15
+        XCTAssertEqual(spoken, ["1 minute"])
+    }
+
+    /// 5 min was removed; anyone who had it saved gets the default.
+    func testSavedFiveMinutesFallsBackToDefault() {
+        UserDefaults.standard.set(300, forKey: TimerManager.intervalKey)
+        XCTAssertEqual(TimerManager().announceEvery, TimerManager.defaultInterval)
     }
 
     func testIntervalIsSavedAndInvalidValuesFallBack() {
@@ -181,6 +187,6 @@ final class TimerManagerTests: XCTestCase {
     }
 
     func testIntervalLabels() {
-        XCTAssertEqual(TimerManager.intervalChoices.map(TimerManager.intervalLabel), ["15s", "30s", "1 min", "5 min"])
+        XCTAssertEqual(TimerManager.intervalChoices.map(TimerManager.intervalLabel), ["15s", "30s", "1 min"])
     }
 }

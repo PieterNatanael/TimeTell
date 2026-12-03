@@ -68,6 +68,8 @@ struct ClockFaceView: View {
     let time: String
     let caption: String
     var size: CGFloat = 280
+    /// Paused: the digits fade so the state is clear without a label.
+    var dimmed = false
 
     var body: some View {
         ZStack {
@@ -75,16 +77,20 @@ struct ClockFaceView: View {
             VStack(spacing: 8) {
                 Text(time)
                     .font(face.digitFont)
-                    .foregroundColor(.white)
+                    .foregroundColor(.white.opacity(dimmed ? 0.5 : 1))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .frame(maxWidth: size * 0.82)
                 Text(caption)
                     .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.5))
+                    .foregroundColor(.white.opacity(dimmed ? 0.8 : 0.5))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: size * 0.72)
             }
         }
         .frame(width: size, height: size)
+        .animation(.easeInOut(duration: 0.2), value: dimmed)
     }
 
     @ViewBuilder

@@ -12,7 +12,6 @@ struct ContentView: View {
 
     @StateObject private var timerManager = TimerManager()
     @EnvironmentObject var subscriptionManager: SubscriptionManager
-    @EnvironmentObject private var notes: WorryViewModel
     @CurrentTheme private var theme
     @CurrentClockFace private var clockFace
 
@@ -20,9 +19,8 @@ struct ContentView: View {
     @State private var showSupport = false
     @State private var showTipLine = false
     @Environment(\.requestReview) private var requestReview
-    /// Length of the session just stopped, offered as "Save to Notes".
-    @State private var lastSession: Int?
-    @State private var savedToNotes = false
+
+    private var isActive: Bool { timerManager.isTimerRunning || timerManager.isPaused }
 
     // MARK: - Body
 
@@ -34,39 +32,33 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 ScreenHeader(title: "Time Tell")
 
-                Spacer()
-
-                // Ring + time, drawn in the chosen clock face
-                ClockFaceView(
-                    face: clockFace,
-                    progress: ringProgress,
-                    time: TimerManager.displayString(for: timerManager.elapsed),
-                    caption: "speaks every \(TimerManager.intervalLabel(timerManager.announceEvery))"
-                )
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(accessibilityTime)
-
-                Spacer()
+                // Ring + time, drawn in the chosen clock face. It takes the
+                // space that's left, so it never runs into the buttons on
+                // smaller phones like the iPhone SE.
+                GeometryReader { space in
+                    clock(size: min(280, space.size.width - 48, space.size.height - 16))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
 
                 intervalPicker
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 12)
 
-                // State label
-                Text(stateLabel)
-                    .font(.subheadline)
-                    .foregroundColor(.white.opacity(0.45))
-                    .frame(height: 20)
-
-                // After a good session, a gentle tip line (never a pop-up)
-                if showTipLine && !timerManager.isTimerRunning {
-                    TipLine { showSupport = true }
-                        .padding(.top, 4)
+                // A first-time hint while running; after a good session, a
+                // gentle tip line (never a pop-up).
+                ZStack {
+                    if timerManager.isTimerRunning && TapToPauseHint.shouldShow() {
+                        TapToPauseHintLabel()
+                    } else if showTipLine && !isActive {
+                        TipLine { showSupport = true }
+                    }
                 }
-                Spacer().frame(height: 8)
+                .frame(minHeight: 24)
+                .padding(.bottom, 10)
 
-                controls
-                    .padding(.bottom, 16)
+                StartStopButton(isActive: isActive, action: startOrStop)
+                    .padding(.bottom, 20)
             }
+            .animation(.easeInOut(duration: 0.2), value: isActive)
         }
         .sheet(isPresented: $showSupport, onDismiss: { showTipLine = false }) {
             SupportView()
@@ -83,6 +75,23 @@ struct ContentView: View {
         .onChange(of: timerManager.isTimerRunning) { running in
             if !running { updateRing() }
         }
+    }
+
+    /// Tap the clock to pause or resume.
+    private func clock(size: CGFloat) -> some View {
+        ClockFaceView(
+            face: clockFace,
+            progress: ringProgress,
+            time: TimerManager.displayString(for: timerManager.elapsed),
+            caption: timerManager.isPaused
+                ? "Paused · tap to resume"
+                : "speaks every \(TimerManager.intervalLabel(timerManager.announceEvery))",
+            size: max(size, 160),
+            dimmed: timerManager.isPaused
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(accessibilityTime)
+        .tapToPause(isActive: isActive, isPaused: timerManager.isPaused, toggle: pauseOrResume)
     }
 
     // MARK: - Interval picker
@@ -112,70 +121,23 @@ struct ContentView: View {
         .padding(.horizontal)
     }
 
-    // MARK: - Controls
+    // MARK: - Actions
 
-    /// Start → (Pause ⇄ Resume) → Stop. Pause is the big button so an
-    /// accidental tap never throws a session away; Stop ends it.
-    private var controls: some View {
-        VStack(spacing: 10) {
-            Button(action: primaryAction) {
-                Text(primaryLabel)
-                    .font(.title)
-                    .padding()
-                    .frame(width: 233)
-                    .foregroundColor(timerManager.isTimerRunning ? .white : theme.buttonText)
-                    .background(timerManager.isTimerRunning ? Color.orange.opacity(0.9) : theme.buttonFill)
-                    .cornerRadius(25)
-            }
-
-            // Fixed height so the layout doesn't jump when Stop appears.
-            // After Stop, the same spot offers to save the session as a note.
-            ZStack {
-                if timerManager.isTimerRunning || timerManager.isPaused {
-                    Button("Stop", action: stop)
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 8)
-                        .background(Color.red.opacity(0.85))
-                        .cornerRadius(18)
-                        .accessibilityHint("Ends the session and resets the time")
-                } else if let seconds = lastSession {
-                    Button {
-                        saveSession(seconds)
-                    } label: {
-                        Label(savedToNotes ? "Saved to Notes" : "Save \(TimerManager.displayString(for: seconds)) to Notes",
-                              systemImage: savedToNotes ? "checkmark" : "square.and.pencil")
-                            .font(.subheadline.bold())
-                            .foregroundColor(theme.buttonText)
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 8)
-                            .background(theme.buttonFill.opacity(0.9))
-                            .cornerRadius(18)
-                    }
-                    .disabled(savedToNotes)
-                    .transition(.opacity)
-                }
-            }
-            .frame(height: 40)
+    private func startOrStop() {
+        if isActive {
+            stop()
+        } else {
+            showTipLine = false
+            TapToPauseHint.noteStart()
+            timerManager.resetTimer()   // clears a timer stopped by the safety limit
+            timerManager.startTimer()
         }
     }
 
-    private var primaryLabel: String {
-        if timerManager.isTimerRunning { return "Pause" }
-        if timerManager.isPaused { return "Resume" }
-        return "Start"
-    }
-
-    private func primaryAction() {
+    private func pauseOrResume() {
         if timerManager.isTimerRunning {
             timerManager.pauseTimer()
         } else if timerManager.isPaused {
-            timerManager.startTimer()
-        } else {
-            showTipLine = false
-            lastSession = nil
-            timerManager.resetTimer()   // clears a timer stopped by the safety limit
             timerManager.startTimer()
         }
     }
@@ -186,27 +148,11 @@ struct ContentView: View {
         let moment = GoodMoments.afterSession(seconds: sessionSeconds)
         withAnimation {
             showTipLine = moment == .tipLine
-            savedToNotes = false
-            lastSession = sessionSeconds >= Self.minimumSessionToSave ? sessionSeconds : nil
         }
         if moment == .askForRating {
             // A moment after the session ends, never during one.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { requestReview() }
         }
-    }
-
-    /// Very short sessions (an accidental Start) aren't worth a note.
-    static let minimumSessionToSave = 10
-
-    /// Adds "TimeTell session: 12:34" to the Notes tab.
-    private func saveSession(_ seconds: Int) {
-        guard notes.addNote(Self.sessionNoteText(for: seconds)) else { return }
-        withAnimation { savedToNotes = true }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-    }
-
-    static func sessionNoteText(for seconds: Int) -> String {
-        "TimeTell session: \(TimerManager.displayString(for: seconds))"
     }
 
     private var accessibilityTime: String {
@@ -215,12 +161,6 @@ struct ContentView: View {
     }
 
     // MARK: - Helpers
-
-    private var stateLabel: String {
-        if timerManager.isTimerRunning { return "Running" }
-        if timerManager.isPaused { return "Paused" }
-        return ""
-    }
 
     /// Computes where we are within the current 30-second speech cycle (0 → 1).
     /// Disables animation on reset so the arc snaps back cleanly instead of sweeping backwards.

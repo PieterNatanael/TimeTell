@@ -126,11 +126,6 @@ final class NotesTests: XCTestCase {
         XCTAssertEqual(model.notes.first?.text, "Run 10 km")
     }
 
-    func testSessionNoteText() {
-        XCTAssertEqual(ContentView.sessionNoteText(for: 754), "TimeTell session: 12:34")
-        XCTAssertEqual(ContentView.sessionNoteText(for: 3_725), "TimeTell session: 1:02:05")
-    }
-
     func testUndoExpiresOnlyForItsOwnNote() {
         let model = WorryViewModel(defaults: defaults)
         ["a", "b"].forEach { model.addNote($0) }

@@ -13,6 +13,7 @@ struct IntervalTimerView: View {
     @StateObject private var manager = IntervalTimerManager()
     @EnvironmentObject var subscriptionManager: SubscriptionManager
     @CurrentTheme private var theme
+    @CurrentClockFace private var clockFace
 
     @State private var selectedMinutes = 0
     @State private var selectedSeconds = 30
@@ -30,6 +31,7 @@ struct IntervalTimerView: View {
     ]
 
     private var totalSeconds: Int { selectedMinutes * 60 + selectedSeconds }
+    private var isActive: Bool { manager.isRunning || manager.isPaused }
 
     // MARK: - Body
 
@@ -41,26 +43,31 @@ struct IntervalTimerView: View {
             VStack(spacing: 0) {
                 ScreenHeader(title: "Chime")
 
-                if manager.isRunning || manager.isPaused {
+                if isActive {
                     runningView
                         .transition(.opacity)
                 } else {
                     setupView
                         .transition(.opacity)
+                    Spacer()
                 }
 
-                Spacer()
-
-                // After a good session, a gentle tip line (never a pop-up)
-                if showTipLine && !manager.isRunning && !manager.isPaused {
-                    TipLine { showSupport = true }
-                        .padding(.bottom, 8)
+                // A first-time hint while running; after a good session, a
+                // gentle tip line (never a pop-up).
+                ZStack {
+                    if manager.isRunning && TapToPauseHint.shouldShow() {
+                        TapToPauseHintLabel()
+                    } else if showTipLine && !isActive {
+                        TipLine { showSupport = true }
+                    }
                 }
+                .frame(minHeight: 24)
+                .padding(.bottom, 10)
 
-                actionButtons
-                    .padding(.bottom, 24)
+                StartStopButton(isActive: isActive, isEnabled: canStart, action: startOrStop)
+                    .padding(.bottom, 20)
             }
-            .animation(.easeInOut(duration: 0.25), value: manager.isRunning || manager.isPaused)
+            .animation(.easeInOut(duration: 0.25), value: isActive)
         }
         .sheet(isPresented: $showSupport, onDismiss: { showTipLine = false }) {
             SupportView()
@@ -138,38 +145,33 @@ struct IntervalTimerView: View {
 
     // MARK: - Running View (countdown ring)
 
+    /// The countdown, drawn in the clock face chosen in Settings. It takes
+    /// the space that's left, so it fits smaller phones like the iPhone SE.
+    /// Tap it to pause or resume.
     private var runningView: some View {
-        VStack(spacing: 20) {
-            ZStack {
-                // Track
-                Circle()
-                    .stroke(Color.white.opacity(0.2), lineWidth: 28)
-                    .frame(width: 240, height: 240)
-
-                // Progress
-                Circle()
-                    .trim(from: 0, to: ringProgress)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 1), value: ringProgress)
-                    .frame(width: 240, height: 240)
-
-                // Center labels
-                VStack(spacing: 6) {
-                    Text(countdownText)
-                        .font(.system(size: 68, weight: .thin, design: .rounded))
-                        .foregroundColor(.white)
-                    Text("Interval \(manager.intervalCount)")
-                        .font(.title3)
-                        .foregroundColor(.white.opacity(0.75))
-                }
+        VStack(spacing: 12) {
+            GeometryReader { space in
+                ClockFaceView(
+                    face: clockFace,
+                    progress: ringProgress,
+                    time: countdownText,
+                    caption: "Interval \(manager.intervalCount)",
+                    size: max(160, min(280, space.size.width - 48, space.size.height - 16)),
+                    dimmed: manager.isPaused
+                )
+                .accessibilityElement(children: .combine)
+                .tapToPause(isActive: isActive, isPaused: manager.isPaused, toggle: pauseOrResume)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.top, 16)
 
-            Text("Chimes every \(intervalLabel(manager.intervalSeconds))")
+            Text(manager.isPaused
+                 ? "Paused · tap to resume"
+                 : "Chimes every \(intervalLabel(manager.intervalSeconds))")
                 .font(.subheadline)
-                .foregroundColor(.white.opacity(0.6))
+                .foregroundColor(.white.opacity(manager.isPaused ? 0.85 : 0.6))
         }
+        .padding(.bottom, 12)
+        .animation(.easeInOut(duration: 0.2), value: manager.isPaused)
     }
 
     private var ringProgress: Double {
@@ -191,61 +193,28 @@ struct IntervalTimerView: View {
         return "\(s)s"
     }
 
-    // MARK: - Action Buttons
+    // MARK: - Actions
 
-    /// Start → (Pause ⇄ Resume) → Stop, like the TimeTell tab. Pause is the
-    /// big button so an accidental tap never throws a session away.
-    private var actionButtons: some View {
-        VStack(spacing: 10) {
-            Button(action: primaryAction) {
-                Text(primaryButtonLabel)
-                    .font(.title)
-                    .padding()
-                    .frame(width: 233)
-                    .foregroundColor(manager.isRunning ? .white : theme.buttonText)
-                    .background(manager.isRunning ? Color.orange.opacity(0.9) : theme.buttonFill)
-                    .cornerRadius(25)
-            }
-            .padding(.horizontal)
-            .disabled(!canStart)
-            .opacity(canStart ? 1 : 0.4)
+    private var canStart: Bool {
+        isActive || totalSeconds >= IntervalTimerManager.minimumInterval
+    }
 
-            // Fixed height so the layout doesn't jump when Stop appears.
-            ZStack {
-                if manager.isRunning || manager.isPaused {
-                    Button("Stop", action: endSession)
-                        .font(.headline)
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 8)
-                        .background(Color.red.opacity(0.85))
-                        .cornerRadius(18)
-                        .accessibilityHint("Ends the session and resets the count")
-                }
-            }
-            .frame(height: 40)
+    private func startOrStop() {
+        if isActive {
+            endSession()
+        } else {
+            showTipLine = false
+            TapToPauseHint.noteStart()
+            manager.intervalSeconds = totalSeconds
+            manager.start()
         }
     }
 
-    private var canStart: Bool {
-        manager.isRunning || manager.isPaused || totalSeconds >= IntervalTimerManager.minimumInterval
-    }
-
-    private var primaryButtonLabel: String {
-        if manager.isRunning { return "Pause" }
-        if manager.isPaused  { return "Resume" }
-        return "Start"
-    }
-
-    private func primaryAction() {
+    private func pauseOrResume() {
         if manager.isRunning {
             manager.pause()
         } else if manager.isPaused {
             manager.resume()
-        } else {
-            showTipLine = false
-            manager.intervalSeconds = totalSeconds
-            manager.start()
         }
     }
 
