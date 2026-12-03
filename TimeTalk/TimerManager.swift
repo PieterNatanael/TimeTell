@@ -29,8 +29,6 @@ final class TimerManager: ObservableObject {
     /// A mark this many seconds late (e.g. the app was suspended) is skipped
     /// rather than announcing a time that is already wrong.
     static let lateTolerance = 5
-    /// Safety stop so a forgotten timer doesn't run (and drain the battery) forever.
-    static let safetyLimit = 12 * 3600
 
     // MARK: - Published State
 
@@ -38,6 +36,8 @@ final class TimerManager: ObservableObject {
     @Published private(set) var isTimerRunning: Bool = false
     /// Stopped part-way through a session; Resume carries on from `elapsed`.
     @Published private(set) var isPaused: Bool = false
+    /// The last session ended by itself (see AutoStop), not by Stop.
+    @Published private(set) var stoppedAutomatically = false
 
     /// How often the time is spoken, in seconds. Saved, and can change mid-session.
     @Published var announceEvery: Int {
@@ -58,6 +58,11 @@ final class TimerManager: ObservableObject {
     private let now: () -> Date
     /// Says a phrase out loud. Replaced in tests so nothing plays.
     var speak: (String) -> Void = { _ in }
+    /// Running seconds before a session stops by itself. Read at Start, so
+    /// changing it in Settings applies to the next session.
+    var autoStopSeconds: () -> Int = { AutoStop.current().limit }
+    private var sessionLimit = AutoStop.hardLimit
+    private var warned = false
 
     private var startDate: Date?
     private var accumulated: TimeInterval = 0
@@ -91,6 +96,11 @@ final class TimerManager: ObservableObject {
 
     func startTimer() {
         guard !isTimerRunning else { return }
+        if !isPaused {   // a new session, not a resume
+            sessionLimit = min(autoStopSeconds(), AutoStop.hardLimit)
+            warned = false
+            stoppedAutomatically = false
+        }
         isTimerRunning = true
         isPaused = false
         startDate = now()
@@ -124,6 +134,7 @@ final class TimerManager: ObservableObject {
         accumulated = 0
         lastAnnouncedMark = 0
         elapsed = 0
+        stoppedAutomatically = false
     }
 
     // MARK: - Time Logic
@@ -134,21 +145,30 @@ final class TimerManager: ObservableObject {
         let total = Int(accumulated + now().timeIntervalSince(startDate))
         if total != elapsed { elapsed = total }
 
+        if total >= sessionLimit {
+            speak(AutoStop.stoppedPhrase(after: total))
+            pauseTimer()
+            isPaused = false   // the session is over; Start begins a new one
+            stoppedAutomatically = true
+            return
+        }
+
+        // One utterance per tick: the speaker skips a phrase while talking.
+        var phrases: [String] = []
         let mark = total / announceEvery
         if mark > lastAnnouncedMark {
             lastAnnouncedMark = mark
             let markSeconds = mark * announceEvery
             if total - markSeconds <= Self.lateTolerance,
                let phrase = Self.spokenPhrase(for: markSeconds) {
-                speak(phrase)
+                phrases.append(phrase)
             }
         }
-
-        if total >= Self.safetyLimit {
-            speak("TimeTell stopped after \(Self.safetyLimit / 3600) hours")
-            pauseTimer()
-            isPaused = false   // the session is over; Start begins a new one
+        if let warning = AutoStop.warning(at: total, limit: sessionLimit, alreadyWarned: &warned,
+                                          tolerance: Self.lateTolerance) {
+            phrases.append(warning)
         }
+        if !phrases.isEmpty { speak(phrases.joined(separator: ". ")) }
     }
 
     /// "30 seconds", "1 minute", "2 minutes and 30 seconds", "1 hour, 5 minutes".
@@ -172,7 +192,7 @@ final class TimerManager: ObservableObject {
         return main.isEmpty ? secondsPart : "\(main) and \(secondsPart)"
     }
 
-    /// "15s", "30s", "1 min", "5 min" for the interval picker.
+    /// "15s", "30s", "1 min" for the interval picker.
     static func intervalLabel(_ seconds: Int) -> String {
         seconds < 60 ? "\(seconds)s" : "\(seconds / 60) min"
     }
@@ -249,5 +269,61 @@ final class TimerManager: ObservableObject {
         observers.append(center.addObserver(
             forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main, using: restart
         ))
+    }
+}
+
+// MARK: - Auto-stop
+
+/// How long a session may run before it stops by itself, on both the
+/// TimeTell and Chime tabs. Free for everyone: it saves battery when a
+/// timer is forgotten. Pauses don't count. A minute before, the voice says
+/// "Stopping in 1 minute". Off still stops after 12 hours.
+enum AutoStop: Int, CaseIterable, Identifiable {
+    case thirtyMinutes = 1800
+    case oneHour = 3600
+    case twoHours = 7200
+    case fourHours = 14_400
+    case off = 0
+
+    static let storageKey = "AutoStop.seconds"
+    static let defaultChoice = AutoStop.twoHours
+    /// The most a session can run, whatever the setting.
+    static let hardLimit = 12 * 3600
+    /// The warning comes this many seconds before the stop.
+    static let warningLead = 60
+    static let warningPhrase = "Stopping in 1 minute"
+
+    var id: Int { rawValue }
+
+    var name: String {
+        switch self {
+        case .thirtyMinutes: return "30 minutes"
+        case .oneHour:       return "1 hour"
+        case .twoHours:      return "2 hours"
+        case .fourHours:     return "4 hours"
+        case .off:           return "Off"
+        }
+    }
+
+    /// Running seconds before a session stops.
+    var limit: Int { self == .off ? Self.hardLimit : rawValue }
+
+    static func current(defaults: UserDefaults = .standard) -> AutoStop {
+        guard let saved = defaults.object(forKey: storageKey) as? Int else { return defaultChoice }
+        return AutoStop(rawValue: saved) ?? defaultChoice
+    }
+
+    /// "Stopped after 2 hours"
+    static func stoppedPhrase(after seconds: Int) -> String {
+        "Stopped after \(TimerManager.spokenPhrase(for: max(60, seconds / 60 * 60)) ?? "")"
+    }
+
+    /// The warning, once per session, when `total` reaches a minute before
+    /// the limit (skipped if the app was suspended past that moment).
+    static func warning(at total: Int, limit: Int, alreadyWarned: inout Bool, tolerance: Int) -> String? {
+        let warnAt = limit - warningLead
+        guard !alreadyWarned, total >= warnAt else { return nil }
+        alreadyWarned = true
+        return total - warnAt <= tolerance ? warningPhrase : nil
     }
 }

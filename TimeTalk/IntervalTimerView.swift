@@ -88,7 +88,8 @@ struct IntervalTimerView: View {
                     if showTipLine && !isActive {
                         TipLine { showSupport = true }
                     } else if let summary, !isActive {
-                        Label(summary.text, systemImage: summary.completed ? "checkmark.circle" : "bell")
+                        Label(summary.text, systemImage: summary.autoStopped ? "timer"
+                                                         : summary.completed ? "checkmark.circle" : "bell")
                             .font(.subheadline)
                             .foregroundColor(.white.opacity(0.85))
                             .transition(.opacity)
@@ -106,7 +107,8 @@ struct IntervalTimerView: View {
             SupportView()
                 .environmentObject(subscriptionManager)
         }
-        // A session with rounds that ended by itself.
+        // A session that ended by itself: its rounds are done, or the
+        // auto-stop time in Settings was reached.
         .onChange(of: manager.finishedSession) { finished in
             if let finished { sessionEnded(finished, seconds: finished.seconds) }
         }

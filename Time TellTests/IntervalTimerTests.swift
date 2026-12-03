@@ -15,14 +15,17 @@ final class IntervalTimerTests: XCTestCase {
 
     private var clock = Date(timeIntervalSinceReferenceDate: 1_000_000)
     private var chimes = 0
+    private var spoken: [String] = []
     private var manager: IntervalTimerManager!
 
     override func setUp() {
         super.setUp()
         chimes = 0
+        spoken = []
         manager = IntervalTimerManager(now: { [unowned self] in self.clock })
         manager.playChime = { [unowned self] in self.chimes += 1 }
-        manager.speak = { _ in }
+        manager.speak = { [unowned self] in self.spoken.append($0) }
+        manager.autoStopSeconds = { AutoStop.hardLimit }
         manager.intervalSeconds = 30
     }
 
@@ -269,5 +272,35 @@ final class IntervalTimerTests: XCTestCase {
         XCTAssertTrue(tabata.position(at: 25) == (1, 10, 5))
         XCTAssertTrue(tabata.position(at: 30) == (2, 20, 20))
         XCTAssertEqual(tabata.roundsDone(afterParts: 3), 2)
+    }
+
+    // MARK: - Auto-stop
+
+    func testAutoStopWarnsThenEndsWithASummary() throws {
+        manager.intervalSeconds = 7   // so the warning doesn't land on a chime
+        manager.autoStopSeconds = { AutoStop.thirtyMinutes.limit }
+        manager.start()
+        advance(1739)
+        XCTAssertFalse(spoken.contains(AutoStop.warningPhrase))
+        advance(1)
+        XCTAssertEqual(spoken.last, AutoStop.warningPhrase)
+
+        advance(60)
+        XCTAssertFalse(manager.isRunning)
+        let summary = try XCTUnwrap(manager.finishedSession)
+        XCTAssertTrue(summary.autoStopped)
+        XCTAssertEqual(summary.text, "Stopped after 30:00")
+    }
+
+    func testAutoStopAppliesToWorkAndRest() {
+        manager.intervalSeconds = 40
+        manager.restSeconds = 20
+        manager.autoStopSeconds = { AutoStop.oneHour.limit }
+        manager.start()
+        advance(3599)
+        XCTAssertTrue(manager.isRunning)
+        advance(1)
+        XCTAssertFalse(manager.isRunning)
+        XCTAssertEqual(manager.finishedSession?.text, "Stopped after 1:00:00")
     }
 }

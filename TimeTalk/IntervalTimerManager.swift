@@ -32,8 +32,6 @@ final class IntervalTimerManager: ObservableObject {
     /// A chime this many seconds late (the app was suspended) is skipped
     /// rather than ringing at the wrong moment.
     static let lateTolerance = 5
-    /// Safety stop so a forgotten timer doesn't run (and drain the battery) forever.
-    static let safetyLimit = 12 * 3600
 
     // MARK: - Published State
 
@@ -60,6 +58,9 @@ final class IntervalTimerManager: ObservableObject {
 
     var playChime: () -> Void = {}
     var speak: (String) -> Void = { _ in }
+    /// Running seconds before a session stops by itself (see AutoStop).
+    /// Read at Start, so a change in Settings applies to the next session.
+    var autoStopSeconds: () -> Int = { AutoStop.current().limit }
 
     // MARK: - Private
 
@@ -67,6 +68,8 @@ final class IntervalTimerManager: ObservableObject {
     private var startDate: Date?
     private var accumulated: TimeInterval = 0
     private var ticker: DispatchSourceTimer?
+    private var sessionLimit = AutoStop.hardLimit
+    private var warned = false
 
     private let speech = AVSpeechSynthesizer()
 
@@ -101,6 +104,8 @@ final class IntervalTimerManager: ObservableObject {
         guard !isRunning, intervalSeconds >= Self.minimumInterval,
               restSeconds == 0 || restSeconds >= Self.minimumInterval else { return }
         stop()
+        sessionLimit = min(autoStopSeconds(), AutoStop.hardLimit)
+        warned = false
         run()
     }
 
@@ -173,35 +178,62 @@ final class IntervalTimerManager: ObservableObject {
             finish()
             return
         }
+        if total >= sessionLimit {
+            autoStop(after: total)
+            return
+        }
         let position = plan.position(at: total)
         if position.remaining != secondsRemaining { secondsRemaining = position.remaining }
 
         let count = position.partsDone
+        var phrases: [String] = []
+        var chimed = false
         if count > intervalCount {
             intervalCount = count
             // After a suspension, skip chimes that are already late.
             if position.length - position.remaining <= Self.lateTolerance {
                 playChime()
-                let text = Self.phrase(afterChime: count, rounds: totalRounds, workRest: plan.isWorkRest)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                    guard let self, self.isRunning else { return }
-                    self.speak(text)
-                }
+                chimed = true
+                phrases.append(Self.phrase(afterChime: count, rounds: totalRounds, workRest: plan.isWorkRest))
             }
         }
-
-        if total >= Self.safetyLimit {
-            speak("Chime stopped after \(Self.safetyLimit / 3600) hours")
-            stop()
+        if let warning = AutoStop.warning(at: total, limit: sessionLimit, alreadyWarned: &warned,
+                                          tolerance: Self.lateTolerance) {
+            phrases.append(warning)
+        }
+        guard !phrases.isEmpty else { return }
+        let text = phrases.joined(separator: ". ")
+        if chimed {
+            // Speak once the chime has rung.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                guard let self, self.isRunning else { return }
+                self.speak(text)
+            }
+        } else {
+            speak(text)
         }
     }
 
     /// The last round is over: one more chime, "All 8 rounds done", and the
-    /// session ends by itself. The audio keeps going a few seconds so the
-    /// chime rings out.
+    /// session ends by itself.
     private func finish() {
-        let summary = ChimeSessionSummary(chimes: totalRounds, seconds: plan.seconds(forRounds: totalRounds),
-                                          rounds: totalRounds, completed: true, workRest: plan.isWorkRest)
+        let lastPart = plan.isWorkRest ? totalRounds * 2 - 1 : totalRounds
+        end(with: ChimeSessionSummary(chimes: totalRounds, seconds: plan.seconds(forRounds: totalRounds),
+                                      rounds: totalRounds, completed: true, workRest: plan.isWorkRest),
+            saying: Self.phrase(afterChime: lastPart, rounds: totalRounds, workRest: plan.isWorkRest))
+    }
+
+    /// The auto-stop time (Settings) is reached: "Stopped after 2 hours".
+    private func autoStop(after total: Int) {
+        end(with: ChimeSessionSummary(chimes: plan.roundsDone(afterParts: intervalCount), seconds: total,
+                                      rounds: totalRounds, completed: false, workRest: plan.isWorkRest,
+                                      autoStopped: true),
+            saying: AutoStop.stoppedPhrase(after: total))
+    }
+
+    /// Ends a session that stopped by itself: a last chime, then the phrase.
+    /// The audio keeps going a few seconds so the chime rings out.
+    private func end(with summary: ChimeSessionSummary, saying text: String) {
         ticker?.cancel()
         ticker = nil
         startDate = nil
@@ -214,8 +246,6 @@ final class IntervalTimerManager: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
 
         playChime()
-        let lastPart = plan.isWorkRest ? totalRounds * 2 - 1 : totalRounds
-        let text = Self.phrase(afterChime: lastPart, rounds: totalRounds, workRest: plan.isWorkRest)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.speak(text) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             guard let self, !self.isRunning, !self.isPaused else { return }
@@ -390,9 +420,12 @@ struct ChimeSessionSummary: Equatable {
     let completed: Bool
     /// Work & Rest: `chimes` counts rounds, not chimes.
     var workRest = false
+    /// Ended by the auto-stop time in Settings.
+    var autoStopped = false
 
     var text: String {
         let time = Self.duration(seconds)
+        if autoStopped { return "Stopped after \(time)" }
         if completed {
             return rounds == 1 ? "Done · \(time)" : "All \(rounds) rounds done · \(time)"
         }

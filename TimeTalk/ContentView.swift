@@ -80,15 +80,21 @@ struct ContentView: View {
             face: clockFace,
             progress: ringProgress,
             time: TimerManager.displayString(for: timerManager.elapsed),
-            caption: timerManager.isPaused
-                ? "Paused · tap to resume"
-                : "speaks every \(TimerManager.intervalLabel(timerManager.announceEvery))",
+            caption: caption,
             size: max(size, 160),
             dimmed: timerManager.isPaused
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityTime)
         .tapToPause(isActive: isActive, isPaused: timerManager.isPaused, toggle: pauseOrResume)
+    }
+
+    private var caption: String {
+        if timerManager.isPaused { return "Paused · tap to resume" }
+        if timerManager.stoppedAutomatically && !isActive {
+            return AutoStop.stoppedPhrase(after: timerManager.elapsed)
+        }
+        return "speaks every \(TimerManager.intervalLabel(timerManager.announceEvery))"
     }
 
     // MARK: - Interval picker
@@ -125,7 +131,7 @@ struct ContentView: View {
             stop()
         } else {
             showTipLine = false
-            timerManager.resetTimer()   // clears a timer stopped by the safety limit
+            timerManager.resetTimer()   // clears a session that stopped by itself
             timerManager.startTimer()
         }
     }

@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(SpeechSpeed.storageKey) private var speechSpeed: SpeechSpeed = .normal
     @AppStorage(SpeechVoice.storageKey) private var voiceID = ""
     @AppStorage(ChimeSound.storageKey) private var chimeSoundID = ChimeSound.bell.rawValue
+    @AppStorage(AutoStop.storageKey) private var autoStop: AutoStop = AutoStop.defaultChoice
     @Environment(\.dismiss) private var dismiss
 
     @State private var showSupport = false
@@ -30,6 +31,7 @@ struct SettingsView: View {
             Form {
                 appearanceSection
                 voiceSection
+                timersSection
                 tipsSection
                 supportSection
                 helpSection
@@ -181,6 +183,24 @@ struct SettingsView: View {
             Spacer()
             Text(value)
                 .foregroundColor(.secondary)
+        }
+    }
+
+    // MARK: - Timers
+
+    private var timersSection: some View {
+        Section {
+            Picker(selection: $autoStop) {
+                ForEach(AutoStop.allCases) { choice in
+                    Text(choice.name).tag(choice)
+                }
+            } label: {
+                Label("Stop after", systemImage: "moon.zzz")
+            }
+        } header: {
+            Text("Timers")
+        } footer: {
+            Text("TimeTell and Chime sessions stop by themselves, so a forgotten timer doesn't drain your battery. Pauses don't count, and you'll hear a warning a minute before. Sessions always stop after 12 hours.")
         }
     }
 

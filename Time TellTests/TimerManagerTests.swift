@@ -20,6 +20,7 @@ final class TimerManagerTests: XCTestCase {
         spoken = []
         timer = TimerManager(now: { [unowned self] in self.clock })
         timer.speak = { [unowned self] in self.spoken.append($0) }
+        timer.autoStopSeconds = { AutoStop.hardLimit }
         timer.announceEvery = TimerManager.defaultInterval
     }
 
@@ -99,9 +100,66 @@ final class TimerManagerTests: XCTestCase {
 
     func testSafetyStopAfterTwelveHours() {
         timer.startTimer()
-        advance(TimeInterval(TimerManager.safetyLimit))
+        advance(TimeInterval(AutoStop.hardLimit))
         XCTAssertFalse(timer.isTimerRunning)
-        XCTAssertEqual(spoken.last, "TimeTell stopped after 12 hours")
+        XCTAssertEqual(spoken.last, "Stopped after 12 hours")
+    }
+
+    // MARK: - Auto-stop
+
+    func testAutoStopWarnsAMinuteBeforeAndStops() {
+        timer.autoStopSeconds = { AutoStop.twoHours.limit }
+        timer.startTimer()
+        advance(7140)   // 1:59:00, also a mark
+        XCTAssertEqual(spoken.last, "1 hour, 59 minutes. Stopping in 1 minute",
+                       "one utterance, so the warning isn't skipped while the time is spoken")
+        XCTAssertTrue(timer.isTimerRunning)
+
+        advance(60)
+        XCTAssertFalse(timer.isTimerRunning)
+        XCTAssertFalse(timer.isPaused)
+        XCTAssertTrue(timer.stoppedAutomatically)
+        XCTAssertEqual(spoken.last, "Stopped after 2 hours", "not \"2 hours\" said twice")
+        XCTAssertEqual(timer.elapsed, 7200)
+
+        timer.resetTimer()
+        XCTAssertFalse(timer.stoppedAutomatically)
+    }
+
+    func testAutoStopDoesNotCountPauses() {
+        timer.autoStopSeconds = { AutoStop.thirtyMinutes.limit }
+        timer.startTimer()
+        advance(1000)
+        timer.pauseTimer()
+        clock += 3600
+        timer.startTimer()   // resume keeps the same limit
+        advance(700)
+        XCTAssertTrue(timer.isTimerRunning)
+        advance(100)
+        XCTAssertFalse(timer.isTimerRunning)
+    }
+
+    func testAutoStopSettingAppliesToTheNextSession() {
+        var limit = AutoStop.oneHour.limit
+        timer.autoStopSeconds = { limit }
+        timer.startTimer()
+        limit = AutoStop.thirtyMinutes.limit   // changed in Settings mid-session
+        advance(1900)
+        XCTAssertTrue(timer.isTimerRunning)
+        advance(1700)
+        XCTAssertFalse(timer.isTimerRunning)
+    }
+
+    func testAutoStopChoices() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "TimerManagerTests.autoStop"))
+        defaults.removePersistentDomain(forName: "TimerManagerTests.autoStop")
+        XCTAssertEqual(AutoStop.current(defaults: defaults), .twoHours, "2 hours by default")
+        defaults.set(0, forKey: AutoStop.storageKey)
+        XCTAssertEqual(AutoStop.current(defaults: defaults), .off)
+        XCTAssertEqual(AutoStop.off.limit, 12 * 3600, "Off still stops after 12 hours")
+        XCTAssertEqual(AutoStop.allCases.map(\.name), ["30 minutes", "1 hour", "2 hours", "4 hours", "Off"])
+        XCTAssertEqual(AutoStop.stoppedPhrase(after: 1830), "Stopped after 30 minutes")
+        defaults.removePersistentDomain(forName: "TimerManagerTests.autoStop")
     }
 
     func testPauseKeepsTimeAndResetClearsIt() {
@@ -138,7 +196,7 @@ final class TimerManagerTests: XCTestCase {
 
     func testSafetyStopEndsTheSessionRatherThanPausing() {
         timer.startTimer()
-        advance(TimeInterval(TimerManager.safetyLimit))
+        advance(TimeInterval(AutoStop.hardLimit))
         XCTAssertFalse(timer.isPaused)
     }
 
