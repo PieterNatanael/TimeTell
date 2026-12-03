@@ -52,12 +52,9 @@ struct IntervalTimerView: View {
                     Spacer()
                 }
 
-                // A first-time hint while running; after a good session, a
-                // gentle tip line (never a pop-up).
+                // After a good session, a gentle tip line (never a pop-up).
                 ZStack {
-                    if manager.isRunning && TapToPauseHint.shouldShow() {
-                        TapToPauseHintLabel()
-                    } else if showTipLine && !isActive {
+                    if showTipLine && !isActive {
                         TipLine { showSupport = true }
                     }
                 }
@@ -204,7 +201,6 @@ struct IntervalTimerView: View {
             endSession()
         } else {
             showTipLine = false
-            TapToPauseHint.noteStart()
             manager.intervalSeconds = totalSeconds
             manager.start()
         }

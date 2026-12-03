@@ -72,6 +72,18 @@ final class SubscriptionManagerTests: XCTestCase {
         XCTAssertTrue(UserDefaults.standard.bool(forKey: SubscriptionManager.supporterDefaultsKey))
     }
 
+    /// Lifetime is for people who downloaded it from the App Store while it
+    /// was paid. Xcode and TestFlight installs (sandbox) report a made-up old
+    /// date and must not count.
+    func testLifetimeOnlyForRealAppStoreDownloadsBeforeTheCutoff() {
+        let sandboxDate = Date(timeIntervalSince1970: 1_375_340_400)   // 1 Aug 2013
+        let afterCutoff = SubscriptionManager.grandfatherCutoff.addingTimeInterval(86_400)
+        XCTAssertTrue(SubscriptionManager.grantsLifetime(environment: .production, originalPurchaseDate: sandboxDate))
+        XCTAssertFalse(SubscriptionManager.grantsLifetime(environment: .sandbox, originalPurchaseDate: sandboxDate))
+        XCTAssertFalse(SubscriptionManager.grantsLifetime(environment: .xcode, originalPurchaseDate: sandboxDate))
+        XCTAssertFalse(SubscriptionManager.grantsLifetime(environment: .production, originalPurchaseDate: afterCutoff))
+    }
+
     func testOnlyThreeThemesAreSupporterExtras() {
         XCTAssertEqual(AppTheme.allCases.filter(\.requiresSupporter), [.sunset, .forest, .lavender])
     }

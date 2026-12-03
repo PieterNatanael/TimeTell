@@ -29,6 +29,7 @@ struct SettingsView: View {
             Form {
                 appearanceSection
                 voiceSection
+                tipsSection
                 supportSection
                 helpSection
                 moreFromUsSection
@@ -168,6 +169,25 @@ struct SettingsView: View {
             Spacer()
             Text(value)
                 .foregroundColor(.secondary)
+        }
+    }
+
+    // MARK: - Tips
+
+    private var tipsSection: some View {
+        Section("Tips") {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Tap the clock to pause")
+                    Text("On the TimeTell and Chime tabs, tap the clock to pause. Tap it again to carry on. Stop ends the session.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            } icon: {
+                Image(systemName: "hand.tap")
+                    .foregroundColor(theme.highlight)
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 
@@ -400,7 +420,6 @@ struct MoreAppRow: View {
                 Text(app.tagline)
                     .font(.caption)
                     .foregroundColor(.secondary)
-                    .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
 

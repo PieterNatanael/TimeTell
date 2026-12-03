@@ -189,41 +189,12 @@ struct StartStopButton: View {
     }
 }
 
-/// "Tap the clock to pause", shown for the first few sessions and never
-/// again once someone has paused by tapping.
-enum TapToPauseHint {
-    static let startsKey = "Hints.tapToPauseStarts"
-    static let showForFirstStarts = 3
-
-    static func noteStart(defaults: UserDefaults = .standard) {
-        defaults.set(defaults.integer(forKey: startsKey) + 1, forKey: startsKey)
-    }
-
-    static func notePausedByTap(defaults: UserDefaults = .standard) {
-        defaults.set(showForFirstStarts + 1, forKey: startsKey)
-    }
-
-    static func shouldShow(defaults: UserDefaults = .standard) -> Bool {
-        defaults.integer(forKey: startsKey) <= showForFirstStarts
-    }
-}
-
-struct TapToPauseHintLabel: View {
-    var body: some View {
-        Label("Tap the clock to pause", systemImage: "hand.tap")
-            .font(.subheadline)
-            .foregroundColor(.white.opacity(0.6))
-            .transition(.opacity)
-    }
-}
-
 extension View {
     /// Makes the clock a big pause/resume button while a session is on.
     func tapToPause(isActive: Bool, isPaused: Bool, toggle: @escaping () -> Void) -> some View {
         let run = {
             guard isActive else { return }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            if !isPaused { TapToPauseHint.notePausedByTap() }
             toggle()
         }
         return self

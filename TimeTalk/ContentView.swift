@@ -43,12 +43,9 @@ struct ContentView: View {
                 intervalPicker
                     .padding(.bottom, 12)
 
-                // A first-time hint while running; after a good session, a
-                // gentle tip line (never a pop-up).
+                // After a good session, a gentle tip line (never a pop-up).
                 ZStack {
-                    if timerManager.isTimerRunning && TapToPauseHint.shouldShow() {
-                        TapToPauseHintLabel()
-                    } else if showTipLine && !isActive {
+                    if showTipLine && !isActive {
                         TipLine { showSupport = true }
                     }
                 }
@@ -128,7 +125,6 @@ struct ContentView: View {
             stop()
         } else {
             showTipLine = false
-            TapToPauseHint.noteStart()
             timerManager.resetTimer()   // clears a timer stopped by the safety limit
             timerManager.startTimer()
         }

@@ -40,7 +40,7 @@ final class SubscriptionManager: ObservableObject {
     // Anyone who first got the app before this date bought it when it was a
     // paid download, and is a Supporter for life.
     // April 29, 2026 = the day the subscription model launched.
-    private static let grandfatherCutoff: Date = {
+    nonisolated static let grandfatherCutoff: Date = {
         var c = DateComponents()
         c.year = 2026; c.month = 4; c.day = 29
         c.timeZone = TimeZone(identifier: "UTC")
@@ -181,12 +181,22 @@ final class SubscriptionManager: ObservableObject {
     // we stop checking. If the check fails (offline, no receipt yet after a
     // reinstall) nothing is saved, and it runs again on the next launch.
 
+    /// Only a real App Store download counts. Xcode and TestFlight builds get
+    /// their AppTransaction from Apple's sandbox, which reports a made-up,
+    /// very old purchase date, and would make every test install a lifetime
+    /// Supporter.
+    nonisolated static func grantsLifetime(environment: AppStore.Environment,
+                                           originalPurchaseDate: Date) -> Bool {
+        environment == .production && originalPurchaseDate < grandfatherCutoff
+    }
+
     private func checkGrandfatherStatus() async {
         guard !isGrandfathered else { return }
         do {
             let result = try await AppTransaction.shared
             guard case .verified(let appTransaction) = result else { return }
-            if appTransaction.originalPurchaseDate < Self.grandfatherCutoff {
+            if Self.grantsLifetime(environment: appTransaction.environment,
+                                   originalPurchaseDate: appTransaction.originalPurchaseDate) {
                 isGrandfathered = true
                 UserDefaults.standard.set(true, forKey: Keys.isGrandfathered)
                 publishSupporter()
