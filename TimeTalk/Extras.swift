@@ -2,8 +2,9 @@
 //  Extras.swift
 //  TimeTalk
 //
-//  Supporter extras besides the color themes: clock faces for the TimeTell
-//  tab, alternate app icons and the choice of voice. Like the themes, they
+//  Supporter extras besides the color themes: clock faces for both timers,
+//  alternate app icons, the choice of voice and chime sounds (ChimeSound,
+//  in IntervalTimerManager.swift). Like the themes, they
 //  only change how the app looks or sounds, never what it does. "Classic",
 //  the default icon and the phone's own English voice are free, and so is
 //  the speaking speed (an accessibility setting).
@@ -299,7 +300,7 @@ struct ClockFacePickerView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("How the timer looks on the TimeTell tab. Extra faces are a Supporter extra.")
+                Text("How the timer looks on the TimeTell and Chime tabs. Extra faces are a Supporter extra.")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
 
@@ -488,6 +489,7 @@ struct VoicePickerView: View {
                         Text(locked ? "\(details) · Supporter extra" : details)
                             .font(.caption)
                             .foregroundColor(.secondary)
+                            .multilineTextAlignment(.leading)
                     }
                     Spacer()
                     if locked {
@@ -503,6 +505,86 @@ struct VoicePickerView: View {
             }
             .buttonStyle(.borderless)
             .accessibilityAddTraits(id == selectedID ? .isSelected : [])
+            .accessibilityHint(locked ? "Supporter extra. Opens Support TimeTell." : "")
+        }
+    }
+}
+
+/// The chime sounds, each with a play button. Anyone can play them;
+/// choosing one other than the bell is a Supporter extra.
+struct ChimeSoundPickerView: View {
+    @EnvironmentObject var subscriptionManager: SubscriptionManager
+    @AppStorage(ChimeSound.storageKey) private var chosenID = ChimeSound.bell.rawValue
+    @CurrentTheme private var theme
+    @State private var showSupport = false
+
+    private var selected: ChimeSound {
+        _ = chosenID   // redraw when it changes
+        return ChimeSound.current()
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(ChimeSound.allCases) { sound in
+                    row(sound, locked: sound.requiresSupporter && !subscriptionManager.isSupporter)
+                }
+            } footer: {
+                Text("The sound the Chime tab plays at the end of each interval."
+                     + (subscriptionManager.isSupporter ? "" : "\n\nAnyone can play the sounds. Choosing one other than the bell is a Supporter extra."))
+            }
+        }
+        .navigationTitle("Chime sound")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showSupport) {
+            SupportView().environmentObject(subscriptionManager)
+        }
+        .onDisappear { ChimePreview.stop() }
+    }
+
+    private func row(_ sound: ChimeSound, locked: Bool) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                ChimePreview.play(sound)
+            } label: {
+                Image(systemName: "play.circle.fill")
+                    .font(.title2)
+                    .foregroundColor(theme.highlight)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Play \(sound.name)")
+
+            Button {
+                if locked {
+                    showSupport = true
+                } else {
+                    chosenID = sound.rawValue
+                    ChimePreview.play(sound)
+                }
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(sound.name)
+                            .foregroundColor(.primary)
+                        Text(locked ? "\(sound.details) · Supporter extra" : sound.details)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer()
+                    if locked {
+                        Image(systemName: "lock.fill")
+                            .foregroundColor(.secondary)
+                    } else if sound == selected {
+                        Image(systemName: "checkmark")
+                            .font(.body.bold())
+                            .foregroundColor(theme.highlight)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityAddTraits(sound == selected ? .isSelected : [])
             .accessibilityHint(locked ? "Supporter extra. Opens Support TimeTell." : "")
         }
     }

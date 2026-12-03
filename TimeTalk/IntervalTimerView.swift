@@ -15,10 +15,17 @@ struct IntervalTimerView: View {
     @CurrentTheme private var theme
     @CurrentClockFace private var clockFace
 
-    @State private var selectedMinutes = 0
-    @State private var selectedSeconds = 30
+    // Remembered, so the tab opens on the last interval used.
+    @AppStorage("Chime.minutes") private var selectedMinutes = 0
+    @AppStorage("Chime.seconds") private var selectedSeconds = 30
+    /// 0 = no limit.
+    @AppStorage("Chime.rounds") private var rounds = 0
+    static let maxRounds = 99
+
     @State private var showSupport = false
     @State private var showTipLine = false
+    /// "12 chimes · 6:00", shown for a few seconds after a session.
+    @State private var summary: ChimeSessionSummary?
     @Environment(\.requestReview) private var requestReview
 
     private let presets: [(label: String, minutes: Int, seconds: Int)] = [
@@ -52,10 +59,16 @@ struct IntervalTimerView: View {
                     Spacer()
                 }
 
-                // After a good session, a gentle tip line (never a pop-up).
+                // After a session: how it went, then (after a good one,
+                // now and then) a gentle tip line. Never a pop-up.
                 ZStack {
                     if showTipLine && !isActive {
                         TipLine { showSupport = true }
+                    } else if let summary, !isActive {
+                        Label(summary.text, systemImage: summary.completed ? "checkmark.circle" : "bell")
+                            .font(.subheadline)
+                            .foregroundColor(.white.opacity(0.85))
+                            .transition(.opacity)
                     }
                 }
                 .frame(minHeight: 24)
@@ -70,9 +83,14 @@ struct IntervalTimerView: View {
             SupportView()
                 .environmentObject(subscriptionManager)
         }
+        // A session with rounds that ended by itself.
+        .onChange(of: manager.finishedSession) { finished in
+            if let finished { sessionEnded(finished, seconds: finished.seconds) }
+        }
         // The chime keeps running on other tabs, like the TimeTell tab.
         .onDisappear {
             showTipLine = false
+            summary = nil
         }
     }
 
@@ -120,11 +138,15 @@ struct IntervalTimerView: View {
                     .frame(maxWidth: .infinity)
                     .clipped()
                 }
-                .frame(height: 150)
+                .frame(height: 130)
+                // White numbers on the colored background.
+                .environment(\.colorScheme, .dark)
                 .background(Color.white.opacity(0.15))
                 .cornerRadius(16)
                 .padding(.horizontal)
             }
+
+            roundsRow
 
             // Validation hint
             if totalSeconds < IntervalTimerManager.minimumInterval {
@@ -134,6 +156,50 @@ struct IntervalTimerView: View {
             }
         }
         .padding(.top, 8)
+    }
+
+    /// "Rounds: No limit" or a number; the session ends by itself after them.
+    private var roundsRow: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Rounds", systemImage: "repeat")
+                    .font(.headline)
+                Text(rounds == 0
+                     ? "Until you stop"
+                     : "Ends after \(ChimeSessionSummary.duration(rounds * totalSeconds))")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.7))
+            }
+            Spacer()
+            roundButton("minus", label: "Fewer rounds", enabled: rounds > 0) { rounds -= 1 }
+            Text(rounds == 0 ? "No limit" : "\(rounds)")
+                .font(.headline.monospacedDigit())
+                .frame(minWidth: 64)
+                .accessibilityHidden(true)
+            roundButton("plus", label: "More rounds", enabled: rounds < Self.maxRounds) { rounds += 1 }
+        }
+        .foregroundColor(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Color.white.opacity(0.15))
+        .cornerRadius(16)
+        .padding(.horizontal)
+        .accessibilityElement(children: .contain)
+        .accessibilityValue(rounds == 0 ? "No limit" : "\(rounds) rounds")
+    }
+
+    private func roundButton(_ icon: String, label: String, enabled: Bool,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.body.bold())
+                .frame(width: 36, height: 36)
+                .background(Color.white.opacity(enabled ? 0.25 : 0.1))
+                .clipShape(Circle())
+        }
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
+        .accessibilityLabel(label)
     }
 
     private func isSelected(_ preset: (label: String, minutes: Int, seconds: Int)) -> Bool {
@@ -152,7 +218,7 @@ struct IntervalTimerView: View {
                     face: clockFace,
                     progress: ringProgress,
                     time: countdownText,
-                    caption: "Interval \(manager.intervalCount)",
+                    caption: manager.caption,
                     size: max(160, min(280, space.size.width - 48, space.size.height - 16)),
                     dimmed: manager.isPaused
                 )
@@ -201,7 +267,9 @@ struct IntervalTimerView: View {
             endSession()
         } else {
             showTipLine = false
+            summary = nil
             manager.intervalSeconds = totalSeconds
+            manager.totalRounds = rounds
             manager.start()
         }
     }
@@ -216,7 +284,18 @@ struct IntervalTimerView: View {
 
     private func endSession() {
         let sessionSeconds = manager.elapsed
-        manager.stop()
+        let ended = manager.end()
+        sessionEnded(ended, seconds: sessionSeconds)
+    }
+
+    private func sessionEnded(_ ended: ChimeSessionSummary?, seconds sessionSeconds: Int) {
+        withAnimation { summary = ended }
+        if let ended {
+            // The summary fades after a few seconds, unless a newer one replaced it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+                if summary == ended { withAnimation { summary = nil } }
+            }
+        }
         let moment = GoodMoments.afterSession(seconds: sessionSeconds)
         withAnimation {
             showTipLine = moment == .tipLine

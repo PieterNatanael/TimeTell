@@ -227,7 +227,8 @@ struct SupportView: View {
             VStack(alignment: .leading, spacing: 12) {
                 sectionTitle("Supporter extras")
                 extraRow("paintpalette.fill", "Three extra color themes: Sunset, Forest and Lavender")
-                extraRow("timer", "Four extra clock faces: Ticks, Dots, Bold and Elegant")
+                extraRow("timer", "Four extra clock faces for both timers: Ticks, Dots, Bold and Elegant")
+                extraRow("bell.fill", "Five extra chime sounds: Singing bowl, Wood block, Soft gong, Kalimba and Digital beep")
                 extraRow("app.badge.fill", "Four extra app icons to match the themes")
                 extraRow("person.wave.2.fill", "Choose the voice that speaks the time")
                 extraRow("heart.fill", "A Supporter badge in Settings")

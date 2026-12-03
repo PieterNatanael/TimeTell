@@ -3,7 +3,8 @@
 //  Time TellTests
 //
 //  The Chime tab's timer: chimes on each interval from the clock, keeps its
-//  time across a pause, skips chimes that would ring late, and resets on Stop.
+//  time across a pause, skips chimes that would ring late, resets on Stop,
+//  ends by itself after a set number of rounds, and sums up each session.
 //
 
 import XCTest
@@ -97,13 +98,96 @@ final class IntervalTimerTests: XCTestCase {
         XCTAssertFalse(manager.isRunning)
     }
 
-    func testBellIsAudibleAndNeverClips() throws {
+    func testEveryChimeSoundIsAudibleAndNeverClips() throws {
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
-        let buffer = try XCTUnwrap(ChimeSound.bell.buffer(format: format))
-        let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
-        let peak = samples.map(abs).max() ?? 0
-        XCTAssertEqual(peak, ChimeSound.peak, accuracy: 0.001)
-        XCTAssertLessThan(abs(samples.first!), 0.01, "starts without a click")
-        XCTAssertLessThan(samples.suffix(100).map(abs).max()!, 0.05, "fades out by the end")
+        for sound in ChimeSound.allCases {
+            let buffer = try XCTUnwrap(sound.buffer(format: format), sound.name)
+            let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+            let peak = samples.map(abs).max() ?? 0
+            XCTAssertLessThanOrEqual(peak, ChimeSound.peak + 0.001, "\(sound.name) stays below full scale")
+            XCTAssertGreaterThan(peak, 0.3, "\(sound.name) is audible")
+            XCTAssertLessThan(abs(samples.first!), 0.01, "\(sound.name) starts without a click")
+            XCTAssertLessThan(samples.suffix(100).map(abs).max()!, 0.05, "\(sound.name) fades out by the end")
+            XCTAssertLessThanOrEqual(sound.duration, 5, "\(sound.name) is done before the shortest interval")
+        }
+        XCTAssertEqual(ChimeSound.allCases.filter { !$0.requiresSupporter }, [.bell], "only the bell is free")
+    }
+
+    func testChimeSoundIsTheBellUnlessASupporterChoseAnother() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "IntervalTimerTests.sound"))
+        defaults.removePersistentDomain(forName: "IntervalTimerTests.sound")
+        XCTAssertEqual(ChimeSound.current(defaults: defaults), .bell)
+
+        defaults.set(ChimeSound.gong.rawValue, forKey: ChimeSound.storageKey)
+        XCTAssertEqual(ChimeSound.current(defaults: defaults), .bell, "support ended: back to the bell")
+
+        defaults.set(true, forKey: SubscriptionManager.supporterDefaultsKey)
+        XCTAssertEqual(ChimeSound.current(defaults: defaults), .gong)
+        defaults.removePersistentDomain(forName: "IntervalTimerTests.sound")
+    }
+
+    // MARK: - Caption, rounds and summary
+
+    func testCaptionShowsTheIntervalBeingTimed() {
+        manager.start()
+        XCTAssertEqual(manager.caption, "Interval 1", "never \"Interval 0\"")
+        advance(30)
+        XCTAssertEqual(manager.caption, "Interval 2")
+    }
+
+    func testRoundsEndTheSessionByItself() throws {
+        manager.totalRounds = 3
+        manager.start()
+        XCTAssertEqual(manager.caption, "Round 1 of 3")
+        advance(30)
+        XCTAssertEqual(manager.caption, "Round 2 of 3")
+        advance(30)
+        XCTAssertEqual(manager.caption, "Round 3 of 3")
+        XCTAssertNil(manager.finishedSession)
+
+        advance(30)
+        XCTAssertFalse(manager.isRunning)
+        XCTAssertFalse(manager.isPaused)
+        XCTAssertEqual(chimes, 3, "the last round ends with a chime too")
+        let finished = try XCTUnwrap(manager.finishedSession)
+        XCTAssertTrue(finished.completed)
+        XCTAssertEqual(finished.seconds, 90)
+        XCTAssertEqual(finished.text, "All 3 rounds done · 1:30")
+    }
+
+    func testRoundsFinishEvenIfTheAppWasSuspendedPastTheEnd() {
+        manager.totalRounds = 2
+        manager.start()
+        advance(500)
+        XCTAssertFalse(manager.isRunning)
+        XCTAssertEqual(manager.finishedSession?.seconds, 60)
+    }
+
+    func testWhatIsSaidWithEachChime() {
+        XCTAssertEqual(IntervalTimerManager.phrase(afterChime: 3, rounds: 0), "Interval 3")
+        XCTAssertEqual(IntervalTimerManager.phrase(afterChime: 1, rounds: 8), "Round 2")
+        XCTAssertEqual(IntervalTimerManager.phrase(afterChime: 7, rounds: 8), "Last round")
+        XCTAssertEqual(IntervalTimerManager.phrase(afterChime: 8, rounds: 8), "All 8 rounds done")
+        XCTAssertEqual(IntervalTimerManager.phrase(afterChime: 1, rounds: 1), "Done")
+    }
+
+    func testStopSaysHowTheSessionWent() throws {
+        manager.start()
+        advance(20)
+        XCTAssertNil(manager.end(), "nothing to sum up before the first chime")
+
+        manager.start()
+        advance(65)
+        let summary = try XCTUnwrap(manager.end())
+        XCTAssertEqual(summary.text, "2 chimes · 1:05")
+        XCTAssertFalse(manager.isRunning)
+        XCTAssertEqual(manager.intervalCount, 0)
+    }
+
+    func testSummaryTexts() {
+        XCTAssertEqual(ChimeSessionSummary(chimes: 1, seconds: 30, rounds: 0, completed: false).text, "1 chime · 0:30")
+        XCTAssertEqual(ChimeSessionSummary(chimes: 3, seconds: 95, rounds: 8, completed: false).text, "3 of 8 rounds · 1:35")
+        XCTAssertEqual(ChimeSessionSummary(chimes: 1, seconds: 60, rounds: 1, completed: true).text, "Done · 1:00")
+        XCTAssertEqual(ChimeSessionSummary.duration(3723), "1:02:03")
     }
 }

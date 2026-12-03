@@ -13,6 +13,7 @@ struct SettingsView: View {
     @CurrentClockFace private var clockFace
     @AppStorage(SpeechSpeed.storageKey) private var speechSpeed: SpeechSpeed = .normal
     @AppStorage(SpeechVoice.storageKey) private var voiceID = ""
+    @AppStorage(ChimeSound.storageKey) private var chimeSoundID = ChimeSound.bell.rawValue
     @Environment(\.dismiss) private var dismiss
 
     @State private var showSupport = false
@@ -149,13 +150,24 @@ struct SettingsView: View {
             } label: {
                 Label("Play sample", systemImage: "play.circle")
             }
+
+            NavigationLink {
+                ChimeSoundPickerView().environmentObject(subscriptionManager)
+            } label: {
+                extraRow("Chime sound", systemImage: "bell", value: chimeSoundName)
+            }
         } header: {
-            Text("Voice")
+            Text("Voice & sound")
         } footer: {
             if !subscriptionManager.isSupporter {
-                Text("Speed is for everyone. Choosing another voice is a Supporter extra.")
+                Text("Speed is for everyone. Choosing another voice or chime sound is a Supporter extra.")
             }
         }
+    }
+
+    private var chimeSoundName: String {
+        _ = chimeSoundID   // redraw when it changes
+        return ChimeSound.current().name
     }
 
     private var voiceName: String {
@@ -239,7 +251,7 @@ struct SettingsView: View {
             Text("Support")
         } footer: {
             if !subscriptionManager.isSupporter {
-                Text("Every feature is free. Supporters keep it that way, and get extra themes, clock faces, app icons and voices as thanks.")
+                Text("Every feature is free. Supporters keep it that way, and get extra themes, clock faces, app icons, voices and chime sounds as thanks.")
             }
         }
     }
