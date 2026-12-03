@@ -26,26 +26,73 @@ final class SubscriptionManagerTests: XCTestCase {
         session.resetToDefaultState()
         session.clearTransactions()
         session.disableDialogs = true
-        UserDefaults.standard.removeObject(forKey: "isSubscribed")
+        clearDefaults()
     }
 
     override func tearDown() async throws {
         session.clearTransactions()
-        UserDefaults.standard.removeObject(forKey: "isSubscribed")
+        clearDefaults()
+    }
+
+    private func clearDefaults() {
+        for key in ["isSubscribed", "Supporter.hasTipped", SubscriptionManager.supporterDefaultsKey,
+                    "GoodMoments.lastTipMention"] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
     }
 
     func testProductsLoad() async {
         let manager = SubscriptionManager()
         await manager.fetchProducts()
-        XCTAssertEqual(manager.products.map(\.id), SubscriptionManager.productIDs)
+        XCTAssertEqual(manager.yearly?.id, SubscriptionManager.yearlyID)
+        XCTAssertEqual(manager.tips.map(\.id), SubscriptionManager.tipIDs, "tips sorted smallest first")
     }
 
-    func testPurchaseUnlocksPremium() async throws {
+    func testTipMakesSupporter() async throws {
+        let manager = SubscriptionManager()
+        await manager.refreshEntitlements()
+        XCTAssertFalse(manager.isSupporter)
+
+        _ = try await session.buyProduct(identifier: "com.timetell.tip.medium")
+        for _ in 0..<50 where !manager.isSupporter {
+            await manager.refreshEntitlements()
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        XCTAssertTrue(manager.isSupporter)
+        XCTAssertFalse(manager.isSubscribed, "a tip is not a subscription")
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: SubscriptionManager.supporterDefaultsKey))
+    }
+
+    /// People still on the old weekly plan keep their Supporter extras.
+    func testOldWeeklySubscriberIsSupporter() async throws {
+        let manager = SubscriptionManager()
+        _ = try await session.buyProduct(identifier: SubscriptionManager.weeklyID)
+        await expectSubscribed(true, manager)
+        XCTAssertTrue(manager.isSupporter)
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: SubscriptionManager.supporterDefaultsKey))
+    }
+
+    func testOnlyThreeThemesAreSupporterExtras() {
+        XCTAssertEqual(AppTheme.allCases.filter(\.requiresSupporter), [.sunset, .forest, .lavender])
+    }
+
+    func testTipLineOnlyAfterLongSessionAndAtMostWeekly() {
+        XCTAssertFalse(GoodMoments.shouldMentionSupport(afterSessionSeconds: 9 * 60))
+        XCTAssertTrue(GoodMoments.shouldMentionSupport(afterSessionSeconds: 10 * 60))
+        XCTAssertFalse(GoodMoments.shouldMentionSupport(afterSessionSeconds: 30 * 60), "once a week at most")
+
+        UserDefaults.standard.removeObject(forKey: "GoodMoments.lastTipMention")
+        UserDefaults.standard.set(true, forKey: SubscriptionManager.supporterDefaultsKey)
+        XCTAssertFalse(GoodMoments.shouldMentionSupport(afterSessionSeconds: 30 * 60), "never to Supporters")
+    }
+
+    func testYearlyPurchaseMakesSupporter() async throws {
         let manager = SubscriptionManager()
         await expectSubscribed(false, manager)
 
-        _ = try await session.buyProduct(identifier: SubscriptionManager.weeklyID)
+        _ = try await session.buyProduct(identifier: SubscriptionManager.yearlyID)
         await expectSubscribed(true, manager)
+        XCTAssertTrue(manager.isSupporter)
         XCTAssertTrue(UserDefaults.standard.bool(forKey: "isSubscribed"))
     }
 
@@ -58,6 +105,8 @@ final class SubscriptionManagerTests: XCTestCase {
         try session.expireSubscription(productIdentifier: SubscriptionManager.monthlyID)
         await expectSubscribed(false, manager)
         XCTAssertFalse(UserDefaults.standard.bool(forKey: "isSubscribed"))
+        XCTAssertFalse(manager.isSupporter)
+        XCTAssertFalse(UserDefaults.standard.bool(forKey: SubscriptionManager.supporterDefaultsKey))
     }
 
     func testRefundedSubscriptionLosesPremium() async throws {

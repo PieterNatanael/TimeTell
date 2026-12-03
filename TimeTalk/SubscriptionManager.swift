@@ -2,10 +2,22 @@
 //  SubscriptionManager.swift
 //  TimeTalk
 //
-//  StoreKit 2. Premium status is never trusted from a saved flag alone:
-//  it is re-read from Apple's signed transactions on every launch, every time
-//  the app returns to the foreground, and whenever a transaction changes
-//  (renewal, expiry, refund, Ask to Buy approval, purchase on another device).
+//  How TimeTell makes money: every feature is free, for everyone.
+//  People can support the app with
+//    • a yearly supporter subscription (com.timetell.premium.yearly), or
+//    • a one-off tip (three sizes, consumable in-app purchases).
+//  Either makes them a "Supporter", which unlocks thank-you extras
+//  (extra color themes) and never a feature.
+//
+//  Also Supporters, so nobody who already paid loses anything:
+//    • anyone still on the old weekly or monthly plan, and
+//    • anyone who bought the app before it went subscription-based.
+//
+//  Premium status is never trusted from a saved flag alone: it is re-read
+//  from Apple's signed transactions on every launch, on returning to the
+//  foreground, and whenever a transaction changes. The result is mirrored
+//  to UserDefaults (supporterDefaultsKey) so views can read it synchronously,
+//  e.g. to decide which theme to show.
 //
 
 import Foundation
@@ -17,15 +29,16 @@ final class SubscriptionManager: ObservableObject {
 
     // MARK: - Product IDs
 
+    static let yearlyID  = "com.timetell.premium.yearly"
+    // Old plans: no longer sold in the app, but still honoured.
     static let weeklyID  = "com.timetell.premium.weekly"
     static let monthlyID = "com.timetell.premium.monthly"
-    static let yearlyID  = "com.timetell.premium.yearly"
-    static let productIDs = [weeklyID, monthlyID, yearlyID]
+    static let subscriptionIDs = [weeklyID, monthlyID, yearlyID]
 
-    static let maxFreeStarts = 9
+    static let tipIDs = ["com.timetell.tip.small", "com.timetell.tip.medium", "com.timetell.tip.large"]
 
     // Anyone who first got the app before this date bought it when it was a
-    // paid download, and gets permanent free access.
+    // paid download, and is a Supporter for life.
     // April 29, 2026 = the day the subscription model launched.
     private static let grandfatherCutoff: Date = {
         var c = DateComponents()
@@ -35,28 +48,27 @@ final class SubscriptionManager: ObservableObject {
     }()
 
     // MARK: - UserDefaults keys
-    //
-    // isSubscribed is only a cache so the UI is right on the first frame;
-    // refreshEntitlements() overwrites it from Apple's data straight after.
+
+    nonisolated static let supporterDefaultsKey = "Supporter.isSupporter"
 
     private enum Keys {
-        static let isSubscribed    = "isSubscribed"
+        static let isSubscribed    = "isSubscribed"   // cache, overwritten from Apple's data
         static let isGrandfathered = "isGrandfathered"
-        static let startsUsed      = "startsUsed"
+        static let hasTipped       = "Supporter.hasTipped"
     }
 
     // MARK: - Published state
 
-    @Published private(set) var products: [Product] = []
+    @Published private(set) var yearly: Product?
+    @Published private(set) var tips: [Product] = []
     @Published private(set) var isSubscribed: Bool = false
     @Published private(set) var isGrandfathered: Bool = false
+    @Published private(set) var hasTipped: Bool = false
     @Published var isLoading: Bool = false
     @Published var purchaseError: String?
-    @Published private(set) var startsUsed: Int = 0
+    @Published var thankYou: String?
 
-    var isPremium: Bool { isSubscribed || isGrandfathered }
-    var hasRemainingFreeStarts: Bool { startsUsed < Self.maxFreeStarts }
-    var freeStartsLeft: Int { max(0, Self.maxFreeStarts - startsUsed) }
+    var isSupporter: Bool { isSubscribed || isGrandfathered || hasTipped }
 
     private var updatesTask: Task<Void, Never>?
     private var foregroundObserver: NSObjectProtocol?
@@ -67,7 +79,7 @@ final class SubscriptionManager: ObservableObject {
         let defaults = UserDefaults.standard
         isSubscribed    = defaults.bool(forKey: Keys.isSubscribed)
         isGrandfathered = defaults.bool(forKey: Keys.isGrandfathered)
-        startsUsed      = defaults.integer(forKey: Keys.startsUsed)
+        hasTipped       = defaults.bool(forKey: Keys.hasTipped)
 
         // Start listening before anything else so no transaction is missed.
         updatesTask = Task { [weak self] in
@@ -78,9 +90,8 @@ final class SubscriptionManager: ObservableObject {
 
         // Subscriptions can expire while the app sits in the background;
         // expiry does not always arrive through Transaction.updates.
-        // willEnterForeground (not didBecomeActive): closing a system alert,
-        // such as an App Store sign-in prompt, also fires didBecomeActive,
-        // which would re-run the check and re-open the prompt in a loop.
+        // willEnterForeground rather than didBecomeActive, which also fires
+        // whenever a system alert closes.
         foregroundObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.willEnterForegroundNotification,
             object: nil,
@@ -92,7 +103,10 @@ final class SubscriptionManager: ObservableObject {
         // Unit tests run inside the app and set up a local StoreKit session
         // first; a launch-time check would hit the real App Store and block
         // on a sign-in prompt. Tests call these methods themselves.
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
+            publishSupporter()
+            return
+        }
 
         Task {
             await refreshEntitlements()
@@ -110,30 +124,54 @@ final class SubscriptionManager: ObservableObject {
 
     // MARK: - Entitlements
 
-    /// Asks StoreKit which subscriptions are active right now. Expired, refunded
-    /// and revoked subscriptions are not returned, so premium turns off for them.
+    /// Asks StoreKit which subscriptions are active right now (expired,
+    /// refunded and revoked ones are not returned) and whether this Apple ID
+    /// has ever tipped.
     func refreshEntitlements() async {
         var active = false
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result,
-                  Self.productIDs.contains(transaction.productID),
+                  Self.subscriptionIDs.contains(transaction.productID),
                   transaction.revocationDate == nil else { continue }
             if let expiry = transaction.expirationDate, expiry <= Date() { continue }
             active = true
         }
-        setSubscribed(active)
+        isSubscribed = active
+        UserDefaults.standard.set(active, forKey: Keys.isSubscribed)
+
+        // Tips are consumables. On iOS 18+ (with SKIncludeConsumableInAppPurchaseHistory
+        // in Info.plist) they appear in the history, so a reinstall keeps the
+        // extras; on older iOS the local flag is the record.
+        if !hasTipped {
+            for await result in Transaction.all {
+                if case .verified(let transaction) = result,
+                   Self.tipIDs.contains(transaction.productID),
+                   transaction.revocationDate == nil {
+                    markTipped()
+                    break
+                }
+            }
+        }
+        publishSupporter()
     }
 
     private func handle(_ result: VerificationResult<Transaction>) async {
         if case .verified(let transaction) = result {
+            if Self.tipIDs.contains(transaction.productID), transaction.revocationDate == nil {
+                markTipped()
+            }
             await transaction.finish()
         }
         await refreshEntitlements()
     }
 
-    private func setSubscribed(_ value: Bool) {
-        isSubscribed = value
-        UserDefaults.standard.set(value, forKey: Keys.isSubscribed)
+    private func markTipped() {
+        hasTipped = true
+        UserDefaults.standard.set(true, forKey: Keys.hasTipped)
+    }
+
+    private func publishSupporter() {
+        UserDefaults.standard.set(isSupporter, forKey: Self.supporterDefaultsKey)
     }
 
     // MARK: - Grandfather
@@ -151,17 +189,11 @@ final class SubscriptionManager: ObservableObject {
             if appTransaction.originalPurchaseDate < Self.grandfatherCutoff {
                 isGrandfathered = true
                 UserDefaults.standard.set(true, forKey: Keys.isGrandfathered)
+                publishSupporter()
             }
         } catch {
             // Try again next launch.
         }
-    }
-
-    // MARK: - Free starts counter
-
-    func incrementStarts() {
-        startsUsed += 1
-        UserDefaults.standard.set(startsUsed, forKey: Keys.startsUsed)
     }
 
     // MARK: - Products
@@ -170,12 +202,11 @@ final class SubscriptionManager: ObservableObject {
         isLoading = true
         defer { isLoading = false }
         do {
-            let fetched = try await Product.products(for: Self.productIDs)
-            products = fetched.sorted {
-                (Self.productIDs.firstIndex(of: $0.id) ?? 0) < (Self.productIDs.firstIndex(of: $1.id) ?? 0)
-            }
+            let fetched = try await Product.products(for: [Self.yearlyID] + Self.tipIDs)
+            yearly = fetched.first { $0.id == Self.yearlyID }
+            tips = fetched.filter { Self.tipIDs.contains($0.id) }.sorted { $0.price < $1.price }
         } catch {
-            purchaseError = error.localizedDescription
+            purchaseError = "Couldn't reach the App Store. Check your connection and try again."
         }
     }
 
@@ -183,7 +214,7 @@ final class SubscriptionManager: ObservableObject {
 
     func purchase(_ product: Product) async {
         guard AppStore.canMakePayments else {
-            purchaseError = "Purchases are disabled on this device."
+            purchaseError = "Purchases are turned off on this device."
             return
         }
         isLoading = true
@@ -192,14 +223,19 @@ final class SubscriptionManager: ObservableObject {
             switch try await product.purchase() {
             case .success(let verification):
                 guard case .verified(let transaction) = verification else {
-                    purchaseError = "The purchase could not be verified."
+                    purchaseError = "The purchase couldn't be verified."
                     return
+                }
+                if Self.tipIDs.contains(transaction.productID) {
+                    markTipped()
                 }
                 await transaction.finish()
                 await refreshEntitlements()
+                thankYou = Self.tipIDs.contains(product.id)
+                    ? "Thank you! Your tip keeps TimeTell free for everyone."
+                    : "Thank you for supporting TimeTell!"
             case .pending:
-                // Ask to Buy or similar: Transaction.updates delivers it later.
-                break
+                purchaseError = "Your purchase is waiting for approval."
             case .userCancelled:
                 break
             @unknown default:
@@ -222,8 +258,8 @@ final class SubscriptionManager: ObservableObject {
         }
         await refreshEntitlements()
         await checkGrandfatherStatus()
-        if !isPremium {
-            purchaseError = "No active subscription was found for this Apple ID."
+        if !isSupporter {
+            purchaseError = "No previous support was found for this Apple ID."
         }
     }
 }

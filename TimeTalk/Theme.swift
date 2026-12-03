@@ -3,8 +3,10 @@
 //  TimeTalk
 //
 //  The app's color themes. Every screen reads the current one with
-//  `@AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean`,
-//  so changing it in Settings updates all screens at once.
+//  `@CurrentTheme private var theme`, so changing it in Settings updates
+//  all screens at once. Sunset, Forest and Lavender are Supporter extras:
+//  if someone's support ends, screens fall back to Ocean (their choice is
+//  kept, so it comes back if they support again).
 //
 
 import SwiftUI
@@ -16,6 +18,14 @@ enum AppTheme: String, CaseIterable, Identifiable {
     static let storageKey = "appTheme"
 
     var id: String { rawValue }
+
+    /// Thank-you extras for Supporters. Ocean and Midnight are free.
+    var requiresSupporter: Bool {
+        switch self {
+        case .sunset, .forest, .lavender: return true
+        case .ocean, .midnight:           return false
+        }
+    }
 
     var name: String {
         switch self {
@@ -92,18 +102,32 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Current theme
+
+/// The theme to draw with: the one chosen in Settings, or Ocean when that
+/// one is a Supporter extra and this person isn't a Supporter (anymore).
+@propertyWrapper
+struct CurrentTheme: DynamicProperty {
+    @AppStorage(AppTheme.storageKey) private var chosen: AppTheme = .ocean
+    @AppStorage(SubscriptionManager.supporterDefaultsKey) private var isSupporter = false
+
+    init() {}
+
+    var wrappedValue: AppTheme {
+        chosen.requiresSupporter && !isSupporter ? .ocean : chosen
+    }
+}
+
 // MARK: - Shared screen header
 
-/// Title on the left; Premium pill (optional) and the Settings gear on the right.
+/// Title on the left, the Settings gear on the right.
 /// Used at the top of every tab so the gear is always in the same place.
 struct ScreenHeader: View {
     let title: String
-    var showsPremium: Bool = true
 
     @EnvironmentObject var subscriptionManager: SubscriptionManager
-    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
+    @CurrentTheme private var theme
     @State private var showSettings = false
-    @State private var showPaywall = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -117,20 +141,6 @@ struct ScreenHeader: View {
                 .shadow(color: theme.highlight.opacity(0.18), radius: 2, x: 0, y: 1)
 
             Spacer(minLength: 8)
-
-            if showsPremium && !subscriptionManager.isPremium {
-                Button {
-                    showPaywall = true
-                } label: {
-                    Text("Premium")
-                        .font(.subheadline.bold())
-                        .foregroundColor(theme.accent)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(Color.white)
-                        .cornerRadius(20)
-                }
-            }
 
             Button {
                 showSettings = true
@@ -147,10 +157,6 @@ struct ScreenHeader: View {
         .padding(.vertical, 8)
         .sheet(isPresented: $showSettings) {
             SettingsView()
-                .environmentObject(subscriptionManager)
-        }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView()
                 .environmentObject(subscriptionManager)
         }
     }

@@ -11,10 +11,11 @@ struct ContentView: View {
 
     @StateObject private var timerManager = TimerManager()
     @EnvironmentObject var subscriptionManager: SubscriptionManager
-    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
+    @CurrentTheme private var theme
 
     @State private var ringProgress: Double = 0
-    @State private var showPaywall = false
+    @State private var showSupport = false
+    @State private var showTipLine = false
 
     // MARK: - Body
 
@@ -66,25 +67,24 @@ struct ContentView: View {
                     .foregroundColor(.white.opacity(0.45))
                     .frame(height: 20)
 
-                // Free-starts hint (hidden for premium users)
-                if !subscriptionManager.isPremium {
-                    Text("\(subscriptionManager.freeStartsLeft) free session\(subscriptionManager.freeStartsLeft == 1 ? "" : "s") left")
-                        .font(.caption)
-                        .foregroundColor(.white.opacity(0.35))
+                // After a good session, a gentle tip line (never a pop-up)
+                if showTipLine && !timerManager.isTimerRunning {
+                    TipLine { showSupport = true }
+                        .padding(.top, 4)
                 }
                 Spacer().frame(height: 8)
 
                 // Single button — Start / Stop (Stop resets automatically)
                 Button(action: {
                     if timerManager.isTimerRunning {
+                        let sessionSeconds = timerManager.minutes * 60 + timerManager.seconds
                         timerManager.resetTimer()
-                    } else if subscriptionManager.isPremium || subscriptionManager.hasRemainingFreeStarts {
-                        if !subscriptionManager.isPremium {
-                            subscriptionManager.incrementStarts()
+                        withAnimation {
+                            showTipLine = GoodMoments.shouldMentionSupport(afterSessionSeconds: sessionSeconds)
                         }
-                        timerManager.startTimer()
                     } else {
-                        showPaywall = true
+                        showTipLine = false
+                        timerManager.startTimer()
                     }
                 }) {
                     Text(timerManager.isTimerRunning ? "Stop" : "Start")
@@ -98,13 +98,14 @@ struct ContentView: View {
                 .padding(.bottom, 32)
             }
         }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView()
+        .sheet(isPresented: $showSupport, onDismiss: { showTipLine = false }) {
+            SupportView()
                 .environmentObject(subscriptionManager)
         }
         // Reset when the user switches away to another tab
         .onDisappear {
             timerManager.resetTimer()
+            showTipLine = false
         }
         // Keep ring in sync every second
         .onChange(of: timerManager.seconds) { _ in

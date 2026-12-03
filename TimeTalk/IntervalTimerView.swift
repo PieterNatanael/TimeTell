@@ -11,11 +11,13 @@ struct IntervalTimerView: View {
 
     @StateObject private var manager = IntervalTimerManager()
     @EnvironmentObject var subscriptionManager: SubscriptionManager
-    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
+    @CurrentTheme private var theme
 
     @State private var selectedMinutes = 0
     @State private var selectedSeconds = 30
-    @State private var showPaywall = false
+    @State private var showSupport = false
+    @State private var showTipLine = false
+    @State private var sessionStart: Date?
 
     private let presets: [(label: String, minutes: Int, seconds: Int)] = [
         ("15s",  0, 15),
@@ -48,11 +50,10 @@ struct IntervalTimerView: View {
 
                 Spacer()
 
-                if !subscriptionManager.isPremium && !manager.isRunning && !manager.isPaused {
-                    Text("\(subscriptionManager.freeStartsLeft) free session\(subscriptionManager.freeStartsLeft == 1 ? "" : "s") left")
-                        .font(.caption)
-                        .foregroundColor(.white.opacity(0.35))
-                        .padding(.bottom, 4)
+                // After a good session, a gentle tip line (never a pop-up)
+                if showTipLine && !manager.isRunning && !manager.isPaused {
+                    TipLine { showSupport = true }
+                        .padding(.bottom, 8)
                 }
 
                 actionButtons
@@ -60,12 +61,13 @@ struct IntervalTimerView: View {
             }
             .animation(.easeInOut(duration: 0.25), value: manager.isRunning || manager.isPaused)
         }
-        .sheet(isPresented: $showPaywall) {
-            PaywallView()
+        .sheet(isPresented: $showSupport, onDismiss: { showTipLine = false }) {
+            SupportView()
                 .environmentObject(subscriptionManager)
         }
         .onDisappear {
             manager.pause()
+            showTipLine = false
         }
     }
 
@@ -195,18 +197,15 @@ struct IntervalTimerView: View {
             // Primary button — Start / Resume / Stop
             Button {
                 if manager.isRunning {
-                    manager.stop()
+                    endSession()
                 } else if manager.isPaused {
                     manager.resume()
-                } else if subscriptionManager.isPremium || subscriptionManager.hasRemainingFreeStarts {
-                    if !subscriptionManager.isPremium {
-                        subscriptionManager.incrementStarts()
-                    }
+                } else {
+                    showTipLine = false
+                    sessionStart = Date()
                     manager.intervalSeconds = totalSeconds
                     manager.secondsRemaining = totalSeconds
                     manager.start()
-                } else {
-                    showPaywall = true
                 }
             } label: {
                 Text(primaryButtonLabel)
@@ -224,11 +223,20 @@ struct IntervalTimerView: View {
             // Secondary: Reset — only visible when paused mid-session
             if manager.isPaused {
                 Button("Reset") {
-                    manager.stop()
+                    endSession()
                 }
                 .font(.subheadline)
                 .foregroundColor(.white.opacity(0.6))
             }
+        }
+    }
+
+    private func endSession() {
+        manager.stop()
+        let sessionSeconds = sessionStart.map { Int(Date().timeIntervalSince($0)) } ?? 0
+        sessionStart = nil
+        withAnimation {
+            showTipLine = GoodMoments.shouldMentionSupport(afterSessionSeconds: sessionSeconds)
         }
     }
 

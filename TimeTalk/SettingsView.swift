@@ -8,10 +8,11 @@ import StoreKit
 
 struct SettingsView: View {
     @EnvironmentObject var subscriptionManager: SubscriptionManager
-    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
+    @AppStorage(AppTheme.storageKey) private var chosenTheme: AppTheme = .ocean
+    @CurrentTheme private var theme
     @Environment(\.dismiss) private var dismiss
 
-    @State private var showPaywall = false
+    @State private var showSupport = false
     @State private var showManageSubscriptions = false
 
     private let privacyURL = URL(string: "https://github.com/PieterNatanael/TimeTell/blob/main/README.md")!
@@ -27,7 +28,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 appearanceSection
-                subscriptionSection
+                supportSection
                 aboutSection
                 moreAppsSection
             }
@@ -40,13 +41,13 @@ struct SettingsView: View {
             }
         }
         .tint(theme.highlight)
-        .sheet(isPresented: $showPaywall) {
-            PaywallView()
+        .sheet(isPresented: $showSupport) {
+            SupportView()
                 .environmentObject(subscriptionManager)
         }
         .manageSubscriptionsSheet(isPresented: $showManageSubscriptions)
         .alert(isPresented: Binding(
-            get: { subscriptionManager.purchaseError != nil && !showPaywall },
+            get: { subscriptionManager.purchaseError != nil && !showSupport },
             set: { if !$0 { subscriptionManager.purchaseError = nil } }
         )) {
             Alert(
@@ -62,8 +63,13 @@ struct SettingsView: View {
     private var appearanceSection: some View {
         Section("Appearance") {
             ForEach(AppTheme.allCases) { option in
+                let locked = option.requiresSupporter && !subscriptionManager.isSupporter
                 Button {
-                    withAnimation(.easeInOut(duration: 0.25)) { theme = option }
+                    if locked {
+                        showSupport = true
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.25)) { chosenTheme = option }
+                    }
                 } label: {
                     HStack(spacing: 14) {
                         Circle()
@@ -77,14 +83,17 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(option.name)
                                 .foregroundColor(.primary)
-                            Text(option.subtitle)
+                            Text(locked ? "Supporter extra" : option.subtitle)
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
 
                         Spacer()
 
-                        if option == theme {
+                        if locked {
+                            Image(systemName: "lock.fill")
+                                .foregroundColor(.secondary)
+                        } else if option == theme {
                             Image(systemName: "checkmark")
                                 .font(.body.bold())
                                 .foregroundColor(theme.highlight)
@@ -93,23 +102,37 @@ struct SettingsView: View {
                     .contentShape(Rectangle())
                 }
                 .accessibilityAddTraits(option == theme ? .isSelected : [])
+                .accessibilityHint(locked ? "Supporter extra. Opens Support TimeTell." : "")
             }
         }
     }
 
-    // MARK: - Subscription
+    // MARK: - Support
 
-    private var subscriptionSection: some View {
-        Section("Subscription") {
-            HStack {
-                Text("Status")
-                Spacer()
-                Text(statusText)
-                    .foregroundColor(.secondary)
+    private var supportSection: some View {
+        Section {
+            if subscriptionManager.isSupporter {
+                HStack(spacing: 12) {
+                    Image(systemName: "heart.circle.fill")
+                        .font(.title)
+                        .foregroundColor(theme.highlight)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("TimeTell Supporter")
+                            .font(.headline)
+                        Text(statusText)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
             }
 
-            if !subscriptionManager.isPremium {
-                Button("Upgrade to Premium") { showPaywall = true }
+            Button {
+                showSupport = true
+            } label: {
+                Label(subscriptionManager.isSupporter ? "Leave another tip" : "Support TimeTell",
+                      systemImage: "heart")
             }
 
             if subscriptionManager.isSubscribed {
@@ -128,14 +151,19 @@ struct SettingsView: View {
                 }
             }
             .disabled(subscriptionManager.isLoading)
+        } header: {
+            Text("Support")
+        } footer: {
+            if !subscriptionManager.isSupporter {
+                Text("Every feature is free. Supporters keep it that way, and get the Sunset, Forest and Lavender themes as thanks.")
+            }
         }
     }
 
     private var statusText: String {
-        if subscriptionManager.isGrandfathered { return "Lifetime access" }
-        if subscriptionManager.isSubscribed { return "Premium" }
-        let left = subscriptionManager.freeStartsLeft
-        return "Free · \(left) session\(left == 1 ? "" : "s") left"
+        if subscriptionManager.isGrandfathered { return "Lifetime access · thank you for buying early" }
+        if subscriptionManager.isSubscribed { return "Yearly Supporter" }
+        return "Thank you for your tip"
     }
 
     // MARK: - About

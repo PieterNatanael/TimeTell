@@ -15,7 +15,7 @@ struct NotesView: View {
     @State private var selectedNote: Worry?
     @State private var newNoteText = ""
     @State private var soundEffect: AVAudioPlayer?
-    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
+    @CurrentTheme private var theme
 
     // MARK: - Formatters
     private let dateFormatter: DateFormatter = {
@@ -30,7 +30,7 @@ struct NotesView: View {
                 .ignoresSafeArea()
 
             VStack {
-                ScreenHeader(title: "Time Tell Notes", showsPremium: false)
+                ScreenHeader(title: "Time Tell Notes")
 
                 List {
                     ForEach(viewModel.notes) { note in

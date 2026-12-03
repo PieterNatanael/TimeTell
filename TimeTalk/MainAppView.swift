@@ -10,7 +10,7 @@ import UIKit
 
 struct MainAppView: View {
     @State private var selectedTab = 0
-    @AppStorage(AppTheme.storageKey) private var theme: AppTheme = .ocean
+    @CurrentTheme private var theme
 
     var body: some View {
         TabView(selection: $selectedTab) {

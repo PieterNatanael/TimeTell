@@ -1,0 +1,343 @@
+//
+//  SupportView.swift
+//  TimeTalk
+//
+//  "Support TimeTell": the tip jar and the yearly supporter subscription.
+//  Every feature stays free; Supporters get a few thank-you extras.
+//
+
+import SwiftUI
+import StoreKit
+
+struct SupportView: View {
+    @EnvironmentObject var subscriptionManager: SubscriptionManager
+    @CurrentTheme private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    private let privacyURL = URL(string: "https://github.com/PieterNatanael/TimeTell/blob/main/README.md")!
+    private let termsURL   = URL(string: "https://github.com/PieterNatanael/TimeTell/blob/main/TERMS.md")!
+
+    /// Names for the three tips, smallest first.
+    private let tipNames = ["Tick", "Bell", "Clock Tower"]
+    private let tipIcons = ["metronome", "bell.fill", "building.columns.fill"]
+
+    var body: some View {
+        ZStack {
+            theme.backgroundGradient
+                .ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 24) {
+                    closeButton
+                    header
+                    if subscriptionManager.isSupporter { supporterCard }
+                    tipJar
+                    yearlySection
+                    extrasSection
+                    footer
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 32)
+            }
+        }
+        .alert("Thank you", isPresented: Binding(
+            get: { subscriptionManager.thankYou != nil },
+            set: { if !$0 { subscriptionManager.thankYou = nil } }
+        )) {
+            Button("OK") { subscriptionManager.thankYou = nil }
+        } message: {
+            Text(subscriptionManager.thankYou ?? "")
+        }
+        .alert("Something went wrong", isPresented: Binding(
+            get: { subscriptionManager.purchaseError != nil },
+            set: { if !$0 { subscriptionManager.purchaseError = nil } }
+        )) {
+            Button("OK") { subscriptionManager.purchaseError = nil }
+        } message: {
+            Text(subscriptionManager.purchaseError ?? "")
+        }
+        .task {
+            if subscriptionManager.tips.isEmpty || subscriptionManager.yearly == nil {
+                await subscriptionManager.fetchProducts()
+            }
+        }
+    }
+
+    // MARK: - Header
+
+    private var closeButton: some View {
+        HStack {
+            Spacer()
+            Button { dismiss() } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title2)
+                    .foregroundColor(.white.opacity(0.7))
+            }
+            .accessibilityLabel("Close")
+        }
+        .padding(.top)
+    }
+
+    private var header: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "heart.fill")
+                .font(.system(size: 48))
+                .foregroundColor(.white)
+            Text("Support TimeTell")
+                .font(.largeTitle.bold())
+                .foregroundColor(.white)
+            Text("Every feature is free, for everyone. Supporters keep it that way, and get a few extras as thanks.")
+                .font(.subheadline)
+                .foregroundColor(.white.opacity(0.85))
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private var supporterCard: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "heart.circle.fill")
+                .font(.system(size: 32))
+                .foregroundColor(theme.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("You're a TimeTell Supporter")
+                    .font(.headline)
+                    .foregroundColor(.black)
+                Text("Thank you for keeping it free for everyone.")
+                    .font(.caption)
+                    .foregroundColor(.gray)
+            }
+            Spacer()
+        }
+        .padding()
+        .background(Color.white)
+        .cornerRadius(16)
+    }
+
+    // MARK: - Tip jar
+
+    private var tipJar: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("Leave a tip")
+
+            if subscriptionManager.tips.isEmpty {
+                unavailable("Tips aren't available right now.")
+            } else {
+                HStack(spacing: 10) {
+                    ForEach(Array(subscriptionManager.tips.enumerated()), id: \.element.id) { index, product in
+                        tipButton(product, index: index)
+                    }
+                }
+            }
+
+            Text("A one-time thank-you. Any tip makes you a Supporter on this Apple ID.")
+                .font(.caption)
+                .foregroundColor(.gray)
+        }
+        .padding()
+        .background(Color.white)
+        .cornerRadius(16)
+    }
+
+    private func tipButton(_ product: Product, index: Int) -> some View {
+        Button {
+            Task { await subscriptionManager.purchase(product) }
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: tipIcons[min(index, tipIcons.count - 1)])
+                    .font(.title2)
+                    .foregroundColor(theme.accent)
+                Text(tipNames[min(index, tipNames.count - 1)])
+                    .font(.subheadline.bold())
+                    .foregroundColor(.black)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(product.displayPrice)
+                    .font(.subheadline)
+                    .foregroundColor(.gray)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background(theme.accent.opacity(0.1))
+            .cornerRadius(14)
+        }
+        .disabled(subscriptionManager.isLoading)
+        .accessibilityLabel("\(tipNames[min(index, tipNames.count - 1)]) tip, \(product.displayPrice)")
+    }
+
+    // MARK: - Yearly
+
+    private var yearlySection: some View {
+        Group {
+            if let yearly = subscriptionManager.yearly {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Or support every year")
+                        .font(.subheadline)
+                        .foregroundColor(.gray)
+                    HStack {
+                        Text("Yearly Supporter")
+                            .font(.headline)
+                            .foregroundColor(.black)
+                        Spacer()
+                        Text("\(yearly.displayPrice) / year")
+                            .font(.headline)
+                            .foregroundColor(theme.accent)
+                    }
+
+                    if subscriptionManager.isSupporter && !subscriptionManager.isSubscribed {
+                        Label("You already have all Supporter extras. The yearly option is simply ongoing support.",
+                              systemImage: "info.circle")
+                            .font(.caption)
+                            .foregroundColor(.gray)
+                    }
+
+                    Button {
+                        Task { await subscriptionManager.purchase(yearly) }
+                    } label: {
+                        Text(subscriptionManager.isSubscribed ? "You're subscribed" : "Become a Yearly Supporter")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(theme.highlight)
+                            .foregroundColor(theme.onHighlight)
+                            .cornerRadius(12)
+                    }
+                    .disabled(subscriptionManager.isSubscribed || subscriptionManager.isLoading)
+                    .opacity(subscriptionManager.isSubscribed ? 0.6 : 1)
+
+                    Text("Auto-renews yearly unless cancelled at least 24 hours before the end of the period. Payment is charged to your Apple ID. Manage or cancel anytime in Settings → [your name] → Subscriptions.")
+                        .font(.caption2)
+                        .foregroundColor(.gray)
+                }
+                .padding()
+                .background(Color.white)
+                .cornerRadius(16)
+            } else {
+                unavailable("The yearly option isn't available right now.")
+                    .padding()
+                    .background(Color.white)
+                    .cornerRadius(16)
+            }
+        }
+    }
+
+    // MARK: - Extras
+
+    private var extrasSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
+                sectionTitle("Supporter extras")
+                extraRow("paintpalette.fill", "Three extra color themes: Sunset, Forest and Lavender")
+                extraRow("heart.fill", "A Supporter badge in Settings")
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.white)
+            .cornerRadius(16)
+        }
+    }
+
+    private func extraRow(_ icon: String, _ text: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .foregroundColor(theme.accent)
+                .frame(width: 24)
+            Text(text)
+                .font(.subheadline)
+                .foregroundColor(.black)
+        }
+    }
+
+    // MARK: - Footer
+
+    private var footer: some View {
+        VStack(spacing: 12) {
+            Button("Restore Purchases") {
+                Task { await subscriptionManager.restorePurchases() }
+            }
+            .font(.footnote)
+            .foregroundColor(theme.highlight)
+
+            HStack(spacing: 4) {
+                Link("Privacy Policy", destination: privacyURL)
+                Text("·")
+                Link("Terms of Use", destination: termsURL)
+            }
+            .font(.caption2)
+            .foregroundColor(theme.highlight)
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.headline)
+            .foregroundColor(.black)
+    }
+
+    private func unavailable(_ message: String) -> some View {
+        HStack {
+            if subscriptionManager.isLoading {
+                ProgressView()
+            } else {
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundColor(.gray)
+                Spacer()
+                Button("Retry") {
+                    Task { await subscriptionManager.fetchProducts() }
+                }
+                .font(.subheadline.bold())
+                .foregroundColor(theme.accent)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Good moments
+
+/// When to gently mention the tip jar: only right after a good session,
+/// at most once a week, and never to Supporters. Always an inline line,
+/// never a pop-up.
+enum GoodMoments {
+    private static let lastMentionKey = "GoodMoments.lastTipMention"
+    static let minimumSessionSeconds = 10 * 60
+
+    static func shouldMentionSupport(afterSessionSeconds seconds: Int) -> Bool {
+        let defaults = UserDefaults.standard
+        guard seconds >= minimumSessionSeconds,
+              !defaults.bool(forKey: SubscriptionManager.supporterDefaultsKey) else { return false }
+        if let last = defaults.object(forKey: lastMentionKey) as? Date,
+           Date().timeIntervalSince(last) < 7 * 86_400 {
+            return false
+        }
+        defaults.set(Date(), forKey: lastMentionKey)
+        return true
+    }
+}
+
+/// The small inline line shown after a good session.
+struct TipLine: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label("Enjoying TimeTell? Leave a tip", systemImage: "heart")
+                .font(.subheadline)
+                .foregroundColor(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Color.white.opacity(0.2))
+                .cornerRadius(20)
+        }
+        .transition(.opacity)
+    }
+}
+
+struct SupportView_Previews: PreviewProvider {
+    static var previews: some View {
+        SupportView()
+            .environmentObject(SubscriptionManager())
+    }
+}
