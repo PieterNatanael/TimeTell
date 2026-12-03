@@ -6,15 +6,13 @@
 //
 
 import SwiftUI
-import AVFoundation
+import UIKit
 
 struct NotesView: View {
     // MARK: - State
     @StateObject private var viewModel = WorryViewModel()
-    @State private var showDeleteConfirmation = false
-    @State private var selectedNote: Worry?
     @State private var newNoteText = ""
-    @State private var soundEffect: AVAudioPlayer?
+    @FocusState private var fieldFocused: Bool
     @CurrentTheme private var theme
 
     // MARK: - Formatters
@@ -23,6 +21,10 @@ struct NotesView: View {
         formatter.dateStyle = .short
         return formatter
     }()
+
+    private var canSave: Bool {
+        !newNoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     var body: some View {
         ZStack {
@@ -34,39 +36,29 @@ struct NotesView: View {
 
                 List {
                     ForEach(viewModel.notes) { note in
-                        VStack(alignment: .leading) {
-                            Text(note.text)
-                            HStack {
-                                Text("Added: \(note.timestamp, formatter: dateFormatter)")
-                                Spacer()
-                                Text("\(note.daysAgo) days ago")
-                                Button(action: { viewModel.toggleRealized(for: note) }) {
-                                    Image(systemName: note.realized ? "checkmark.circle.fill" : "circle")
-                                        .font(.title2)
-                                        .foregroundColor(note.realized ? theme.highlight : .primary)
-                                }
-                                .buttonStyle(BorderlessButtonStyle())
-
-                                Button(action: {
-                                    selectedNote = note
-                                    showDeleteConfirmation = true
-                                }) {
-                                    Image(systemName: "trash")
-                                        .font(.title3.bold())
-                                        .foregroundColor(theme.highlight)
-                                }
-                                .buttonStyle(BorderlessButtonStyle())
-                            }
-                            .foregroundColor(note.realized ? theme.highlight : .primary)
-                        }
+                        row(for: note)
                     }
                     .onDelete { offsets in
-                        viewModel.deleteNote(atOffsets: offsets)
+                        withAnimation { viewModel.deleteNote(atOffsets: offsets) }
                     }
                 }
                 .listStyle(PlainListStyle())
+                .scrollDismissesKeyboard(.immediately)
+
+                if let deleted = viewModel.recentlyDeleted {
+                    undoBar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        // Undo is offered for a few seconds, then the note is gone.
+                        .task(id: deleted.note.id) {
+                            try? await Task.sleep(nanoseconds: 5_000_000_000)
+                            withAnimation { viewModel.clearUndo(for: deleted.note.id) }
+                        }
+                }
 
                 TextField("Enter your notes", text: $newNoteText)
+                    .focused($fieldFocused)
+                    .submitLabel(.done)
+                    .onSubmit(addNote)
                     .padding()
 
                 Button(action: addNote) {
@@ -80,54 +72,74 @@ struct NotesView: View {
                         .padding()
                         .shadow(color: Color.black.opacity(0.5), radius: 5, x: 0, y: 2)
                 }
+                .disabled(!canSave)
+                .opacity(canSave ? 1 : 0.6)
                 .padding()
             }
-            .alert(isPresented: $showDeleteConfirmation) {
-                Alert(
-                    title: Text("Delete Notes"),
-                    message: Text("Are you sure you want to delete this note?"),
-                    primaryButton: .destructive(Text("Yes")) {
-                        if let note = selectedNote {
-                            viewModel.deleteNote(atOffsets: IndexSet(viewModel.notes.indices.filter { viewModel.notes[$0].id == note.id }))
-                            playSoundEffect()
-                        }
-                        selectedNote = nil
-                    },
-                    secondaryButton: .cancel(Text("No")) {
-                        selectedNote = nil
-                    }
-                )
-            }
         }
+        .onDisappear {
+            if let id = viewModel.recentlyDeleted?.note.id { viewModel.clearUndo(for: id) }
+        }
+    }
+
+    // MARK: - Rows
+
+    private func row(for note: Worry) -> some View {
+        VStack(alignment: .leading) {
+            Text(note.text)
+            HStack {
+                Text("Added: \(note.timestamp, formatter: dateFormatter)")
+                Spacer()
+                Text(note.ageLabel())
+                Button(action: { viewModel.toggleRealized(for: note) }) {
+                    Image(systemName: note.realized ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .foregroundColor(note.realized ? theme.highlight : .primary)
+                }
+                .buttonStyle(BorderlessButtonStyle())
+                .accessibilityLabel("Done")
+                .accessibilityValue(note.realized ? "Checked" : "Not checked")
+                .accessibilityHint("Marks this note as done")
+
+                Button(action: { withAnimation { viewModel.delete(note) } }) {
+                    Image(systemName: "trash")
+                        .font(.title3.bold())
+                        .foregroundColor(theme.highlight)
+                }
+                .buttonStyle(BorderlessButtonStyle())
+                .accessibilityLabel("Delete note")
+            }
+            .foregroundColor(note.realized ? theme.highlight : .primary)
+        }
+    }
+
+    /// Shown after a delete, whether by the trash button or a swipe.
+    private var undoBar: some View {
+        HStack {
+            Text("Note deleted")
+                .foregroundColor(.white)
+            Spacer()
+            Button("Undo") {
+                withAnimation { viewModel.undoDelete() }
+            }
+            .font(.body.bold())
+            .foregroundColor(.white)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color.black.opacity(0.75))
+        .cornerRadius(12)
+        .padding(.horizontal)
+        .padding(.top, 8)
     }
 
     // MARK: - Actions
 
     private func addNote() {
-        guard !newNoteText.isEmpty else { return }
-        viewModel.addNote(newNoteText)
+        guard viewModel.addNote(newNoteText) else { return }
         newNoteText = ""
-        playSoundEffect()
-        showMessage(title: "Thank You!", message: "Thank you for sharing your notes.")
-    }
-
-    private func playSoundEffect() {
-        if let soundURL = Bundle.main.url(forResource: "flute", withExtension: "mp3") {
-            do {
-                soundEffect = try AVAudioPlayer(contentsOf: soundURL)
-                soundEffect?.play()
-            } catch {
-                print("Error loading sound file: \(error.localizedDescription)")
-            }
-        }
-    }
-
-    private func showMessage(title: String, message: String) {
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
-            let alertController = UIAlertController(title: title, message: message, preferredStyle: .alert)
-            alertController.addAction(UIAlertAction(title: "OK", style: .default))
-            windowScene.windows.first?.rootViewController?.present(alertController, animated: true)
-        }
+        fieldFocused = false
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 }
 
@@ -136,5 +148,6 @@ struct NotesView: View {
 struct NotesView_Previews: PreviewProvider {
     static var previews: some View {
         NotesView()
+            .environmentObject(SubscriptionManager())
     }
 }
