@@ -1,0 +1,75 @@
+{
+ "appInfo": {
+  "en-CA": {
+   "locale": "en-CA",
+   "name": "Time Tell: Interval Timer",
+   "subtitle": "Hear the time, keep your focus",
+   "privacyPolicyUrl": "https://github.com/PieterNatanael/TimeTell",
+   "privacyChoicesUrl": null,
+   "privacyPolicyText": null
+  },
+  "en-US": {
+   "locale": "en-US",
+   "name": "Time Tell: Interval Timer",
+   "subtitle": "Hear the time, keep your focus",
+   "privacyPolicyUrl": "https://gogoodmood.com/apps/en/timetell/privacy/",
+   "privacyChoicesUrl": null,
+   "privacyPolicyText": null
+  },
+  "en-GB": {
+   "locale": "en-GB",
+   "name": "Time Tell: Interval Timer",
+   "subtitle": "Hear the time, keep your focus",
+   "privacyPolicyUrl": "https://github.com/PieterNatanael/TimeTell",
+   "privacyChoicesUrl": null,
+   "privacyPolicyText": null
+  },
+  "en-AU": {
+   "locale": "en-AU",
+   "name": "Time Tell: Interval Timer",
+   "subtitle": "Hear the time, keep your focus",
+   "privacyPolicyUrl": "https://github.com/PieterNatanael/TimeTell",
+   "privacyChoicesUrl": null,
+   "privacyPolicyText": null
+  }
+ },
+ "version": {
+  "en-AU": {
+   "description": "Time Tell: hear the time, keep your focus.\n\nStart the timer and Time Tell says how much time has passed, every 15 seconds, 30 seconds or 1 minute. You don't need to look at your phone.\n\nGood for workouts, cooking, studying, practice and mindfulness.\n\nWhat's inside\n\nTimeTell: speaks the time that has passed while you work.\nChime: plays a soft bell at any interval you choose, from 5 seconds up to an hour.\nNotes: a quick place for goals and reminders.\nTap the clock to pause, and tap again to carry on.\nKeeps running in the background and plays alongside your music.\n\nEvery feature is free.\n\nBecome a Supporter (optional)\nSupporters keep TimeTell free for everyone. As thanks, they get extra themes, clock faces, app icons and voices.\n\nYearly Supporter (auto-renewing subscription)\nOr leave a one-time tip\n\nIf you bought TimeTell when it was a paid app, you're already a Supporter for life.\n\nThe subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it in Settings > [your name] > Subscriptions.\n\nPrivacy Policy: https://gogoodmood.com/apps/en/timetell/privacy/\nTerms of Use: https://gogoodmood.com/apps/en/timetell/terms/",
+   "locale": "en-AU",
+   "keywords": "spoken,voice,speak time,hourly,announce,focus,workout,study,pomodoro,meditation,bell,hiit,beep,ADHD",
+   "marketingUrl": null,
+   "promotionalText": null,
+   "supportUrl": "https://github.com/PieterNatanael/TimeTell",
+   "whatsNew": "Fixed bugs and improved user experience."
+  },
+  "en-US": {
+   "description": "Time Tell: hear the time, keep your focus.\n\nStart the timer and Time Tell says how much time has passed, every 15 seconds, 30 seconds or 1 minute. You don't need to look at your phone.\n\nGood for workouts, cooking, studying, practice and mindfulness.\n\nWhat's inside\n\nTimeTell: speaks the time that has passed while you work.\nChime: plays a soft bell at any interval you choose, from 5 seconds up to an hour.\nNotes: a quick place for goals and reminders.\nTap the clock to pause, and tap again to carry on.\nKeeps running in the background and plays alongside your music.\n\nEvery feature is free.\n\nBecome a Supporter (optional)\nSupporters keep TimeTell free for everyone. As thanks, they get extra themes, clock faces, app icons and voices.\n\nYearly Supporter (auto-renewing subscription)\nOr leave a one-time tip\n\nIf you bought TimeTell when it was a paid app, you're already a Supporter for life.\n\nThe subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it in Settings > [your name] > Subscriptions.\n\nPrivacy Policy: https://gogoodmood.com/apps/en/timetell/privacy/\nTerms of Use: https://gogoodmood.com/apps/en/timetell/terms/",
+   "locale": "en-US",
+   "keywords": "spoken,voice,speak time,hourly,announce,focus,workout,study,pomodoro,meditation,bell,hiit,beep,ADHD",
+   "marketingUrl": null,
+   "promotionalText": null,
+   "supportUrl": "https://gogoodmood.com/apps/en/timetell/terms/",
+   "whatsNew": "Fixed bugs and improved user experience."
+  },
+  "en-GB": {
+   "description": "Time Tell: hear the time, keep your focus.\n\nStart the timer and Time Tell says how much time has passed, every 15 seconds, 30 seconds or 1 minute. You don't need to look at your phone.\n\nGood for workouts, cooking, studying, practice and mindfulness.\n\nWhat's inside\n\nTimeTell: speaks the time that has passed while you work.\nChime: plays a soft bell at any interval you choose, from 5 seconds up to an hour.\nNotes: a quick place for goals and reminders.\nTap the clock to pause, and tap again to carry on.\nKeeps running in the background and plays alongside your music.\n\nEvery feature is free.\n\nBecome a Supporter (optional)\nSupporters keep TimeTell free for everyone. As thanks, they get extra themes, clock faces, app icons and voices.\n\nYearly Supporter (auto-renewing subscription)\nOr leave a one-time tip\n\nIf you bought TimeTell when it was a paid app, you're already a Supporter for life.\n\nThe subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it in Settings > [your name] > Subscriptions.\n\nPrivacy Policy: https://gogoodmood.com/apps/en/timetell/privacy/\nTerms of Use: https://gogoodmood.com/apps/en/timetell/terms/",
+   "locale": "en-GB",
+   "keywords": "spoken,voice,speak time,hourly,announce,focus,workout,study,pomodoro,meditation,bell,hiit,beep,ADHD",
+   "marketingUrl": null,
+   "promotionalText": null,
+   "supportUrl": "https://github.com/PieterNatanael/TimeTell",
+   "whatsNew": "Fixed bugs and improved user experience."
+  },
+  "en-CA": {
+   "description": "Time Tell: hear the time, keep your focus.\n\nStart the timer and Time Tell says how much time has passed, every 15 seconds, 30 seconds or 1 minute. You don't need to look at your phone.\n\nGood for workouts, cooking, studying, practice and mindfulness.\n\nWhat's inside\n\nTimeTell: speaks the time that has passed while you work.\nChime: plays a soft bell at any interval you choose, from 5 seconds up to an hour.\nNotes: a quick place for goals and reminders.\nTap the clock to pause, and tap again to carry on.\nKeeps running in the background and plays alongside your music.\n\nEvery feature is free.\n\nBecome a Supporter (optional)\nSupporters keep TimeTell free for everyone. As thanks, they get extra themes, clock faces, app icons and voices.\n\nYearly Supporter (auto-renewing subscription)\nOr leave a one-time tip\n\nIf you bought TimeTell when it was a paid app, you're already a Supporter for life.\n\nThe subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it in Settings > [your name] > Subscriptions.\n\nPrivacy Policy: https://gogoodmood.com/apps/en/timetell/privacy/\nTerms of Use: https://gogoodmood.com/apps/en/timetell/terms/",
+   "locale": "en-CA",
+   "keywords": "spoken,voice,speak time,hourly,announce,focus,workout,study,pomodoro,meditation,bell,hiit,beep,ADHD",
+   "marketingUrl": null,
+   "promotionalText": null,
+   "supportUrl": "https://github.com/PieterNatanael/TimeTell",
+   "whatsNew": "Fixed bugs and improved user experience."
+  }
+ },
+ "secondaryCategory": "NAVIGATION"
+}
