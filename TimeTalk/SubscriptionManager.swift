@@ -68,7 +68,27 @@ final class SubscriptionManager: ObservableObject {
     @Published var purchaseError: String?
     @Published var thankYou: String?
 
+    #if DEBUG
+    /// Xcode builds only: pretend to be a Supporter, to try the extras on a
+    /// phone without buying anything. Release builds (TestFlight and the
+    /// App Store) don't contain this at all. Ignored while unit tests run,
+    /// so a switch left on can't change their results.
+    static let pretendSupporterKey = "Debug.pretendSupporter"
+
+    @Published var pretendSupporter: Bool = {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return false }
+        return UserDefaults.standard.bool(forKey: SubscriptionManager.pretendSupporterKey)
+    }() {
+        didSet {
+            UserDefaults.standard.set(pretendSupporter, forKey: Self.pretendSupporterKey)
+            publishSupporter()
+        }
+    }
+
+    var isSupporter: Bool { isSubscribed || isGrandfathered || hasTipped || pretendSupporter }
+    #else
     var isSupporter: Bool { isSubscribed || isGrandfathered || hasTipped }
+    #endif
 
     private var updatesTask: Task<Void, Never>?
     private var foregroundObserver: NSObjectProtocol?

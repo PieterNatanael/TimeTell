@@ -30,6 +30,9 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                #if DEBUG
+                debugSection
+                #endif
                 appearanceSection
                 voiceSection
                 timersSection
@@ -233,6 +236,24 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Developer (Xcode builds only)
+
+    #if DEBUG
+    /// Only in Debug builds, i.e. when run from Xcode. Lets you try every
+    /// Supporter extra on your own phone without buying anything.
+    private var debugSection: some View {
+        Section {
+            Toggle(isOn: $subscriptionManager.pretendSupporter) {
+                Label("Pretend to be a Supporter", systemImage: "hammer.fill")
+            }
+        } header: {
+            Text("Developer")
+        } footer: {
+            Text("Only in builds run from Xcode. TestFlight and App Store builds don't have this switch. Turn it off to see the app as a non-Supporter again.")
+        }
+    }
+    #endif
+
     // MARK: - Support
 
     private var supportSection: some View {
@@ -287,6 +308,12 @@ struct SettingsView: View {
     }
 
     private var statusText: String {
+        #if DEBUG
+        if subscriptionManager.pretendSupporter && !subscriptionManager.isSubscribed
+            && !subscriptionManager.isGrandfathered && !subscriptionManager.hasTipped {
+            return "Pretend Supporter · Xcode build only"
+        }
+        #endif
         if subscriptionManager.isGrandfathered { return "Lifetime access · thank you for buying early" }
         if subscriptionManager.isSubscribed { return "Yearly Supporter" }
         return "Thank you for your tip"
