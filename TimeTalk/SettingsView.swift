@@ -84,13 +84,17 @@ struct SettingsView: View {
                     }
                 } label: {
                     HStack(spacing: 14) {
+                        // A cap made of that theme's material, with its accent light.
                         Circle()
-                            .fill(LinearGradient(
-                                colors: [option.accent, option.highlight],
-                                startPoint: .topLeading, endPoint: .bottomTrailing
-                            ))
+                            .fill(option.material.body.gradient)
                             .frame(width: 32, height: 32)
-                            .overlay(Circle().stroke(Color.primary.opacity(0.1), lineWidth: 1))
+                            .overlay(Circle().fill(option.material.accent).frame(width: 9, height: 9)
+                                .shadow(color: option.material.accent, radius: 3))
+                            .overlay(Circle().stroke(LinearGradient(colors: [.white.opacity(0.45), .clear, .black.opacity(0.2)],
+                                                                    startPoint: .top, endPoint: .bottom), lineWidth: 1.5))
+                            .background(Circle().fill(option.material.body.shaded(0.42)).offset(y: 3))
+                            .shadow(color: .black.opacity(0.25), radius: 3, y: 3)
+                            .padding(.bottom, 3)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(option.name)
@@ -471,6 +475,7 @@ struct MoreAppRow: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
                 .background(Capsule().fill(accent.opacity(0.15)))
+                .background(Capsule().fill(accent.opacity(0.35)).offset(y: 2))
                 .accessibilityHidden(true)
         }
         .padding(.vertical, 4)

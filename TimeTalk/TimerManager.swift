@@ -306,6 +306,17 @@ enum AutoStop: Int, CaseIterable, Identifiable {
         }
     }
 
+    /// "30m", "1h", … for the auto-stop key.
+    var shortName: String {
+        switch self {
+        case .thirtyMinutes: return "30m"
+        case .oneHour:       return "1h"
+        case .twoHours:      return "2h"
+        case .fourHours:     return "4h"
+        case .off:           return "Off"
+        }
+    }
+
     /// Running seconds before a session stops.
     var limit: Int { self == .off ? Self.hardLimit : rawValue }
 

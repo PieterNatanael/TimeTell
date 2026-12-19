@@ -15,38 +15,43 @@ struct MainAppView: View {
     @CurrentTheme private var theme
     @EnvironmentObject private var subscriptionManager: SubscriptionManager
     @Environment(\.scenePhase) private var scenePhase
+    /// The tab switch steps aside while typing a note, so the Notes
+    /// screen keeps its header and display on small phones.
+    @State private var keyboardUp = false
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            ContentView()
-                .tabItem {
-                    Image(systemName: "timer")
-                    Text("TimeTell")
-                }
-                .tag(0)
-
-            NotesView()
-                .tabItem {
-                    Image(systemName: "square.and.pencil")
-                    Text("Notes")
-                }
-                .tag(1)
-
-            IntervalTimerView()
-                .tabItem {
-                    Image(systemName: "bell.fill")
-                    Text("Chime")
-                }
-                .tag(2)
+        // All three screens stay alive, so a running timer keeps going while
+        // another tab is open (as it did with TabView).
+        ZStack {
+            screen(0) { ContentView() }
+            screen(1) { NotesView() }
+            screen(2) { IntervalTimerView() }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // The page switch from the ButtonStyle Camera page.
+            if !keyboardUp {
+            SlideSelector(selection: $selectedTab,
+                          titles: ["TimeTell", "Notes", "Chime"],
+                          icons: ["timer", "square.and.pencil", "bell.fill"],
+                          material: theme.material, height: 54, fontSize: 14,
+                          accessibilityLabel: "Tab")
+                .frame(maxWidth: 420)
+                .padding(.horizontal, 18)
+                .padding(.top, 4)
+                .padding(.bottom, 10)   // phones without a home indicator (SE) need the gap
+                .frame(maxWidth: .infinity)
+                .background(theme.material.body.shaded(0.06).ignoresSafeArea(edges: .bottom))
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardUp = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardUp = false
         }
         .environmentObject(notes)
-        .preferredColorScheme(theme.colorScheme)
-        .onAppear {
-            applyTabBarAppearance(for: theme)
-        }
-        .onChange(of: theme) { newTheme in
-            applyTabBarAppearance(for: newTheme)
-        }
+        // The device bodies are all dark materials.
+        .preferredColorScheme(.dark)
         // Themes and clock faces fall back on their own; the app icon has
         // to be put back explicitly if support has ended.
         .onChange(of: scenePhase) { phase in
@@ -57,83 +62,12 @@ struct MainAppView: View {
         }
     }
 
-    // MARK: - Tab Bar Styling
-
-    private func applyTabBarAppearance(for theme: AppTheme) {
-        let appearance = UITabBarAppearance()
-        appearance.configureWithOpaqueBackground()
-
-        // Gradient background: a light tint of the theme color at the top,
-        // fading to the base color, continuing the screen's gradient.
-        appearance.backgroundColor = UIColor.clear
-        appearance.backgroundImage = makeGradientImage(for: theme)
-        appearance.shadowColor = .clear   // remove the default hairline separator
-
-        // Selected icon/label: the theme color
-        let selected = theme.uiHighlight
-        appearance.stackedLayoutAppearance.selected.iconColor = selected
-        appearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: selected]
-
-        // Unselected: muted gray
-        let gray = UIColor.systemGray
-        appearance.stackedLayoutAppearance.normal.iconColor = gray
-        appearance.stackedLayoutAppearance.normal.titleTextAttributes = [.foregroundColor: gray]
-
-        // New tab bars pick this up from the appearance proxy; the one already
-        // on screen has to be updated directly for a live theme change.
-        UITabBar.appearance().standardAppearance = appearance
-        for scene in UIApplication.shared.connectedScenes {
-            guard let windowScene = scene as? UIWindowScene else { continue }
-            for window in windowScene.windows {
-                for bar in Self.tabBars(in: window) {
-                    // SwiftUI gives each tab item its own copy of the appearance,
-                    // so the items need the new one too, not just the bar.
-                    bar.standardAppearance = appearance
-                    bar.items?.forEach { $0.standardAppearance = appearance }
-                    bar.tintColor = selected
-                }
-            }
-        }
-    }
-
-    private static func tabBars(in view: UIView) -> [UITabBar] {
-        if let bar = view as? UITabBar { return [bar] }
-        return view.subviews.flatMap { tabBars(in: $0) }
-    }
-
-    /// Builds a UIImage with a vertical gradient matching the theme:
-    /// theme tint (top of tab bar) → base color (bottom).
-    private func makeGradientImage(for theme: AppTheme) -> UIImage {
-        let width = UIScreen.main.bounds.width
-        let height: CGFloat = 83   // standard tab bar height incl. safe area
-        let size = CGSize(width: width, height: height)
-
-        UIGraphicsBeginImageContextWithOptions(size, false, UIScreen.main.scale)
-        defer { UIGraphicsEndImageContext() }
-
-        guard let context = UIGraphicsGetCurrentContext() else {
-            return UIImage()
-        }
-
-        let colors = [
-            theme.uiHighlight.withAlphaComponent(0.18).cgColor,
-            theme.uiTabBarBase.cgColor
-        ] as CFArray
-
-        guard let gradient = CGGradient(
-            colorsSpace: CGColorSpaceCreateDeviceRGB(),
-            colors: colors,
-            locations: [0, 1]
-        ) else { return UIImage() }
-
-        context.drawLinearGradient(
-            gradient,
-            start: CGPoint(x: 0, y: 0),
-            end: CGPoint(x: 0, y: height),
-            options: []
-        )
-
-        return UIGraphicsGetImageFromCurrentImageContext() ?? UIImage()
+    @ViewBuilder
+    private func screen<V: View>(_ tag: Int, @ViewBuilder _ content: () -> V) -> some View {
+        content()
+            .opacity(selectedTab == tag ? 1 : 0)
+            .allowsHitTesting(selectedTab == tag)
+            .accessibilityHidden(selectedTab != tag)
     }
 }
 

@@ -71,6 +71,8 @@ struct ClockFaceView: View {
     var size: CGFloat = 280
     /// Paused: the digits fade so the state is clear without a label.
     var dimmed = false
+    /// Color of the lit part of the ring.
+    var tint: Color = .white
 
     var body: some View {
         ZStack {
@@ -106,13 +108,13 @@ struct ClockFaceView: View {
         case .ticks:
             marks(count: 60) { index, filled in
                 Capsule()
-                    .fill(Color.white.opacity(filled ? 0.95 : 0.25))
+                    .fill(filled ? tint.opacity(0.95) : Color.white.opacity(0.22))
                     .frame(width: index % 5 == 0 ? 4 : 2.5, height: index % 5 == 0 ? 22 : 13)
             }
         case .dots:
             marks(count: 30) { _, filled in
                 Circle()
-                    .fill(Color.white.opacity(filled ? 0.95 : 0.22))
+                    .fill(filled ? tint.opacity(0.95) : Color.white.opacity(0.2))
                     .frame(width: 11, height: 11)
             }
         }
@@ -124,7 +126,8 @@ struct ClockFaceView: View {
                 .stroke(Color.white.opacity(trackOpacity), lineWidth: track)
             Circle()
                 .trim(from: 0, to: progress)
-                .stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .stroke(tint.opacity(0.92), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .shadow(color: tint.opacity(tint == .white ? 0 : 0.6), radius: 6)
                 .rotationEffect(.degrees(-90))
                 .animation(.easeInOut(duration: 0.4), value: progress)
         }
@@ -196,6 +199,24 @@ enum SpeechSpeed: String, CaseIterable, Identifiable {
         case .slower: return "Slower"
         case .normal: return "Normal"
         case .faster: return "Faster"
+        }
+    }
+
+    /// Icon on the speed cap.
+    var symbol: String {
+        switch self {
+        case .slower: return "tortoise.fill"
+        case .normal: return "speaker.wave.2.fill"
+        case .faster: return "hare.fill"
+        }
+    }
+
+    /// Label under the icon on the speed cap.
+    var shortName: String {
+        switch self {
+        case .slower: return "SLOW"
+        case .normal: return "NORMAL"
+        case .faster: return "FAST"
         }
     }
 

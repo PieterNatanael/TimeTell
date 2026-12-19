@@ -39,11 +39,11 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .ocean:    return "The original blue"
-        case .sunset:   return "Warm coral"
-        case .forest:   return "Calm green"
-        case .lavender: return "Soft purple"
-        case .midnight: return "Dark, easy on the eyes at night"
+        case .ocean:    return "Deep blue, the original"
+        case .sunset:   return "Warm clay"
+        case .forest:   return "Calm moss green"
+        case .lavender: return "Soft plum"
+        case .midnight: return "Graphite, easy on the eyes at night"
         }
     }
 
@@ -74,8 +74,11 @@ enum AppTheme: String, CaseIterable, Identifiable {
         self == .midnight ? .dark : nil
     }
 
+    /// The device body: the theme's material, a touch lighter at the top
+    /// like moulded plastic catching the light.
     var backgroundGradient: LinearGradient {
-        LinearGradient(colors: [accent, .clear], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [material.body.shaded(-0.07), material.body, material.body.shaded(0.06)],
+                       startPoint: .top, endPoint: .bottom)
     }
 
     // MARK: - UIKit colors (tab bar)
@@ -120,7 +123,7 @@ struct CurrentTheme: DynamicProperty {
 
 // MARK: - Shared screen header
 
-/// Title on the left, the Settings gear on the right.
+/// The model name engraved on the left, the Settings cap on the right.
 /// Used at the top of every tab so the gear is always in the same place.
 struct ScreenHeader: View {
     let title: String
@@ -130,15 +133,11 @@ struct ScreenHeader: View {
     @State private var showSettings = false
 
     var body: some View {
+        let m = theme.material
         HStack(spacing: 10) {
-            Text(title)
-                .font(.largeTitle.bold())
-                .foregroundColor(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .shadow(color: .white.opacity(0.25), radius: 2, x: 0, y: 0)
-                .shadow(color: .white.opacity(0.10), radius: 8, x: 0, y: 0)
-                .shadow(color: theme.highlight.opacity(0.18), radius: 2, x: 0, y: 1)
+            EngravedText(title, size: 17, on: m.body)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityLabel(title)
 
             Spacer(minLength: 8)
 
@@ -146,15 +145,13 @@ struct ScreenHeader: View {
                 showSettings = true
             } label: {
                 Image(systemName: "gearshape.fill")
-                    .font(.title2)
-                    .foregroundColor(.white)
-                    .frame(width: 44, height: 44)
+                    .font(.system(size: 19, weight: .bold))
+                    .frame(width: 46, height: 46)
             }
+            .buttonStyle(.tactileRound(face: m.button, glyph: m.glyph))
             .accessibilityLabel("Settings")
         }
-        .padding(.leading)
-        .padding(.trailing, 8)
-        .padding(.vertical, 8)
+        .padding(.top, 4)
         .sheet(isPresented: $showSettings) {
             SettingsView()
                 .environmentObject(subscriptionManager)
@@ -164,28 +161,60 @@ struct ScreenHeader: View {
 
 // MARK: - Timer controls (TimeTell and Chime tabs)
 
-/// The one big button on both timer tabs: Start, or Stop during a session.
-/// Pausing is done by tapping the clock (see `tapToPause`).
+/// The one big round button on both timer tabs, like a camera shutter:
+/// Start, or Stop during a session.
 struct StartStopButton: View {
     let isActive: Bool
     var isEnabled = true
+    var size: CGFloat = 118
     let action: () -> Void
 
     @CurrentTheme private var theme
 
     var body: some View {
-        Button(action: action) {
-            Text(isActive ? "Stop" : "Start")
-                .font(.title)
-                .padding()
-                .frame(width: 233)
-                .foregroundColor(isActive ? .white : theme.buttonText)
-                .background(isActive ? Color.red.opacity(0.85) : theme.buttonFill)
-                .cornerRadius(25)
+        let m = theme.material
+        Button {
+            TactileClick.shutter()
+            action()
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: isActive ? "stop.fill" : "play.fill")
+                    .font(.system(size: size * 0.3, weight: .bold))
+                    .offset(x: isActive ? 0 : size * 0.03)    // optical centre of the triangle
+                Text(isActive ? "STOP" : "START")
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .tracking(2)
+            }
+            .frame(width: size, height: size)
         }
+        .buttonStyle(.tactileRound(face: isActive ? .hex(0xD9452B) : m.shutter,
+                                   glyph: isActive ? .white : .black.opacity(0.8), depth: 6))
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.4)
+        .opacity(isEnabled ? 1 : 0.5)
+        .accessibilityLabel(isActive ? "Stop" : "Start")
         .accessibilityHint(isActive ? "Ends the session and resets" : "")
+    }
+}
+
+/// Round cap that pauses or resumes a running session.
+struct PauseCap: View {
+    let isActive: Bool
+    let isPaused: Bool
+    let action: () -> Void
+
+    @CurrentTheme private var theme
+
+    var body: some View {
+        let m = theme.material
+        Button(action: action) {
+            Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                .font(.system(size: 22, weight: .bold))
+                .frame(width: 60, height: 60)
+        }
+        .buttonStyle(.tactileRound(face: m.button, glyph: m.glyph, isOn: isPaused, accent: m.accent))
+        .disabled(!isActive)
+        .opacity(isActive ? 1 : 0.4)
+        .accessibilityLabel(isPaused ? "Resume" : "Pause")
     }
 }
 

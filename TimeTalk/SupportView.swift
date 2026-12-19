@@ -71,8 +71,9 @@ struct SupportView: View {
             Button { dismiss() } label: {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title2)
-                    .foregroundColor(.white.opacity(0.7))
+                    .frame(width: 40, height: 40)
             }
+            .buttonStyle(.tactileRound(face: theme.keyFace, glyph: .white.opacity(0.85), depth: 3))
             .accessibilityLabel("Close")
         }
         .padding(.top)
@@ -157,9 +158,8 @@ struct SupportView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
-            .background(theme.accent.opacity(0.1))
-            .cornerRadius(14)
         }
+        .buttonStyle(.tactileKey(face: theme.accent.shaded(-0.88), glyph: .black, radius: 14))
         .disabled(subscriptionManager.isLoading)
         .accessibilityLabel("\(tipNames[min(index, tipNames.count - 1)]) tip, \(product.displayPrice)")
     }
@@ -197,10 +197,8 @@ struct SupportView: View {
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(theme.highlight)
-                            .foregroundColor(theme.onHighlight)
-                            .cornerRadius(12)
                     }
+                    .buttonStyle(.tactileKey(face: theme.highlight, glyph: theme.onHighlight, radius: 12))
                     .disabled(subscriptionManager.isSubscribed || subscriptionManager.isLoading)
                     .opacity(subscriptionManager.isSubscribed ? 0.6 : 1)
 
@@ -356,6 +354,7 @@ enum GoodMoments {
 /// The small inline line shown after a good session.
 struct TipLine: View {
     let action: () -> Void
+    @CurrentTheme private var theme
 
     var body: some View {
         Button(action: action) {
@@ -364,9 +363,8 @@ struct TipLine: View {
                 .foregroundColor(.white)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
-                .background(Color.white.opacity(0.2))
-                .cornerRadius(20)
         }
+        .buttonStyle(.tactileCapsule(face: theme.keyFace, glyph: .white, depth: 3))
         .transition(.opacity)
     }
 }

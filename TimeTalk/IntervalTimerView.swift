@@ -63,49 +63,80 @@ struct IntervalTimerView: View {
     }
     private var isActive: Bool { manager.isRunning || manager.isPaused }
 
+    // MARK: - Wheels
+
+    /// Lengths the Time wheel steps through: fine steps for short
+    /// intervals, coarser ones for focus blocks, up to an hour.
+    static let durationSteps: [Int] = {
+        var steps = Array(stride(from: 5, through: 60, by: 5))
+        steps += stride(from: 75, through: 300, by: 15)
+        steps += stride(from: 330, through: 900, by: 30)
+        steps += stride(from: 960, through: 3600, by: 60)
+        return steps
+    }()
+
+    static func stepIndex(for seconds: Int) -> Int {
+        durationSteps.indices.min { abs(durationSteps[$0] - seconds) < abs(durationSteps[$1] - seconds) } ?? 0
+    }
+
+    /// Wheel positions (0…1). They roll freely; the settings follow them.
+    @State private var timeWheel = 0.0
+    @State private var roundsWheel = 0.0
+
+    /// The length the Time wheel sets: the interval, or the part of
+    /// Work & Rest picked on the display.
+    private var editedSeconds: Int {
+        get {
+            guard workRest else { return totalSeconds }
+            return editingRest ? restSeconds : workSeconds
+        }
+        nonmutating set {
+            if !workRest {
+                selectedMinutes = newValue / 60
+                selectedSeconds = newValue % 60
+            } else if editingRest {
+                restSeconds = newValue
+            } else {
+                workSeconds = newValue
+            }
+        }
+    }
+
+    private func syncWheels() {
+        timeWheel = Double(Self.stepIndex(for: editedSeconds)) / Double(Self.durationSteps.count - 1)
+        roundsWheel = Double(rounds) / Double(Self.maxRounds)
+    }
+
     // MARK: - Body
 
     var body: some View {
-        ZStack {
-            theme.backgroundGradient
-                .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                ScreenHeader(title: "Chime")
-
-                if isActive {
-                    runningView
-                        .transition(.opacity)
-                } else {
-                    setupView
-                        .transition(.opacity)
-                    Spacer()
-                }
-
-                // After a session: how it went, then (after a good one,
-                // now and then) a gentle tip line. Never a pop-up.
-                ZStack {
-                    if showTipLine && !isActive {
-                        TipLine { showSupport = true }
-                    } else if let summary, !isActive {
-                        Label(summary.text, systemImage: summary.autoStopped ? "timer"
-                                                         : summary.completed ? "checkmark.circle" : "bell")
-                            .font(.subheadline)
-                            .foregroundColor(.white.opacity(0.85))
-                            .transition(.opacity)
-                    }
-                }
-                .frame(minHeight: 24)
-                .padding(.bottom, 10)
-
-                StartStopButton(isActive: isActive, isEnabled: canStart, action: startOrStop)
-                    .padding(.bottom, 20)
-            }
-            .animation(.easeInOut(duration: 0.25), value: isActive)
+        let m = theme.material
+        DeviceScreen { compact in
+            ScreenHeader(title: "Chime")
+            topRow(m, compact: compact).frame(height: compact ? 96 : 112)
+            display(m)
+            bottomRow(m, compact: compact).frame(height: compact ? 110 : 132)
         }
+        .background(theme.backgroundGradient.ignoresSafeArea())
+        .animation(.easeInOut(duration: 0.25), value: isActive)
+        .animation(.easeInOut(duration: 0.2), value: workRest)
         .sheet(isPresented: $showSupport, onDismiss: { showTipLine = false }) {
             SupportView()
                 .environmentObject(subscriptionManager)
+        }
+        .onAppear(perform: syncWheels)
+        .onChange(of: workRest) { _ in syncWheels() }
+        .onChange(of: editingRest) { _ in syncWheels() }
+        .onChange(of: timeWheel) { value in
+            let index = Int((value * Double(Self.durationSteps.count - 1)).rounded())
+            // Leave a custom length (e.g. 37s) alone until the wheel really moves.
+            if index != Self.stepIndex(for: editedSeconds) {
+                editedSeconds = Self.durationSteps[index]
+            }
+        }
+        .onChange(of: roundsWheel) { value in
+            let r = Int((value * Double(Self.maxRounds)).rounded())
+            if r != rounds { rounds = r }
         }
         // A session that ended by itself: its rounds are done, or the
         // auto-stop time in Settings was reached.
@@ -119,138 +150,219 @@ struct IntervalTimerView: View {
         }
     }
 
-    // MARK: - Setup View (mode, presets, pickers, rounds)
+    // MARK: - Top row: presets, rounds wheel, Work & Rest
 
-    private var setupView: some View {
-        VStack(spacing: 14) {
-            modeSwitch
-
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 12) {
-                if workRest {
-                    ForEach(workRestPresets, id: \.work) { preset in
-                        presetButton(label: "\(Self.shortLabel(preset.work)) / \(Self.shortLabel(preset.rest))",
-                                     selected: workSeconds == preset.work && restSeconds == preset.rest) {
-                            workSeconds = preset.work
-                            restSeconds = preset.rest
-                        }
-                        .accessibilityLabel("\(Self.shortLabel(preset.work)) work, \(Self.shortLabel(preset.rest)) rest")
-                    }
-                } else {
-                    ForEach(presets, id: \.label) { preset in
-                        presetButton(label: preset.label,
-                                     selected: selectedMinutes == preset.minutes && selectedSeconds == preset.seconds) {
-                            selectedMinutes = preset.minutes
-                            selectedSeconds = preset.seconds
-                        }
-                    }
+    private func topRow(_ m: DeviceMaterial, compact: Bool) -> some View {
+        HStack(spacing: 14) {
+            Button(action: nextPreset) {
+                VStack(spacing: 3) {
+                    Image(systemName: "dial.medium.fill")
+                        .font(.system(size: 20, weight: .bold))
+                    Text("PRESET")
+                        .font(.system(size: 9, weight: .heavy, design: .rounded))
+                        .tracking(0.5)
                 }
+                .frame(width: 58, height: 58)
             }
-            .padding(.horizontal)
+            .buttonStyle(.tactileRound(face: m.button, glyph: m.glyph))
+            .frame(width: 72)
+            .accessibilityLabel("Next preset")
+            .accessibilityHint(workRest ? "Steps through work and rest presets" : "Steps through interval presets")
 
-            // Custom pickers
-            VStack(spacing: 6) {
-                if workRest {
-                    partSwitch
-                } else {
-                    Text("Or set custom interval")
-                        .font(.subheadline)
-                        .foregroundColor(.white.opacity(0.7))
-                }
-
-                HStack(spacing: 0) {
-                    Picker("Minutes", selection: minutesBinding) {
-                        ForEach(0..<60) { m in Text("\(m) min").tag(m) }
-                    }
-                    .pickerStyle(.wheel)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-
-                    Picker("Seconds", selection: secondsBinding) {
-                        ForEach(0..<60) { s in Text("\(s) sec").tag(s) }
-                    }
-                    .pickerStyle(.wheel)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                }
-                .frame(height: 120)
-                // White numbers on the colored background.
-                .environment(\.colorScheme, .dark)
-                .background(Color.white.opacity(0.15))
-                .cornerRadius(16)
-                .padding(.horizontal)
+            VStack(spacing: 8) {
+                EngravedText("Rounds", size: 10, on: m.well)
+                ThumbWheel(value: $roundsWheel, axis: .horizontal, color: m.wheel,
+                           pointsPerUnit: CGFloat(Self.maxRounds) * 9,
+                           accessibilityLabel: "Rounds",
+                           accessibilityValue: rounds == 0 ? "No limit" : "\(rounds)",
+                           accessibilityStep: 1 / Double(Self.maxRounds))
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 12)
+            .tactileWell(m.well)
 
-            roundsRow
+            RockerSwitch(isOn: $workRest, symbol: "figure.run", material: m,
+                         accessibilityLabel: "Work and rest")
+                .padding(6)
+                .tactileWell(m.well, radius: 36)
+                .frame(width: compact ? 62 : 72)
+                .frame(width: 72)
         }
-        .padding(.top, 4)
+        .disabled(isActive)
     }
 
-    private func presetButton(label: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func nextPreset() {
+        if workRest {
+            let i = workRestPresets.firstIndex { $0.work == workSeconds && $0.rest == restSeconds }
+            let next = workRestPresets[((i ?? -1) + 1) % workRestPresets.count]
+            workSeconds = next.work
+            restSeconds = next.rest
+        } else {
+            let i = presets.firstIndex { $0.minutes == selectedMinutes && $0.seconds == selectedSeconds }
+            let next = presets[((i ?? -1) + 1) % presets.count]
+            selectedMinutes = next.minutes
+            selectedSeconds = next.seconds
+        }
+        syncWheels()
+    }
+
+    // MARK: - Display
+
+    private func display(_ m: DeviceMaterial) -> some View {
+        ZStack {
+            if isActive {
+                runningFace(m).transition(.opacity)
+            } else {
+                setupFace(m).transition(.opacity)
+            }
+        }
+        .overlay(alignment: .top) {
+            HStack {
+                DisplayPill(text: stateText, light: stateLight(m))
+                Spacer()
+                DisplayPill(text: rounds == 0 ? "∞ rounds" : "\(rounds) round\(rounds == 1 ? "" : "s")")
+            }
+            .padding(10)
+        }
+        .overlay(alignment: .bottom) {
+            ZStack {
+                // After a session: how it went, then (after a good one,
+                // now and then) a gentle tip line. Never a pop-up.
+                if showTipLine && !isActive {
+                    TipLine { showSupport = true }
+                } else if let summary, !isActive {
+                    DisplayPill(text: summary.text, light: m.accent)
+                        .transition(.opacity)
+                } else {
+                    DisplayPill(text: isActive ? (manager.isPaused ? "Paused · tap to resume" : runningDetail)
+                                               : roundsDetail)
+                }
+            }
+            .padding(10)
+        }
+        .deviceDisplay(m)
+    }
+
+    private var stateText: String {
+        if manager.isPaused { return "Paused" }
+        if manager.isRunning { return manager.isResting ? "Rest" : (manager.plan.isWorkRest ? "Work" : "Chiming") }
+        return workRest ? "Work & Rest" : "Interval"
+    }
+
+    private func stateLight(_ m: DeviceMaterial) -> Color {
+        if manager.isPaused { return .hex(0xF2A93B) }
+        if manager.isRunning { return manager.isResting ? .hex(0x6FD3A0) : m.accent }
+        return .white.opacity(0.3)
+    }
+
+    /// Before a session: the length the wheel sets, big.
+    private func setupFace(_ m: DeviceMaterial) -> some View {
+        VStack(spacing: 10) {
+            if workRest {
+                HStack(spacing: 12) {
+                    partReadout("Work", workSeconds, selected: !editingRest, m) { editingRest = false }
+                    partReadout("Rest", restSeconds, selected: editingRest, m) { editingRest = true }
+                }
+                .padding(.horizontal, 16)
+                Text("Tap Work or Rest, then roll the Time wheel")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.5))
+            } else {
+                Text(Self.clockText(totalSeconds))
+                    .font(clockFace.digitFont)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.horizontal, 20)
+                    .contentTransition(.numericText())
+                    .animation(.easeOut(duration: 0.15), value: totalSeconds)
+                Text("chimes every \(intervalLabel(totalSeconds)) · roll the Time wheel")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.5))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 16)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func partReadout(_ title: String, _ seconds: Int, selected: Bool,
+                             _ m: DeviceMaterial, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(label)
-                .font(.headline)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(selected ? theme.buttonFill : Color.white.opacity(0.2))
-                .foregroundColor(selected ? theme.buttonText : .white)
-                .cornerRadius(12)
-        }
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    /// Interval or Work & Rest.
-    private var modeSwitch: some View {
-        segmented([("Interval", !workRest, { workRest = false }),
-                   ("Work & Rest", workRest, { workRest = true })])
-            .padding(.horizontal)
-    }
-
-    /// Which part the wheels set: "Work 0:40 | Rest 0:20".
-    private var partSwitch: some View {
-        segmented([("Work \(ChimeSessionSummary.duration(workSeconds))", !editingRest, { editingRest = false }),
-                   ("Rest \(ChimeSessionSummary.duration(restSeconds))", editingRest, { editingRest = true })],
-                  font: .subheadline.bold().monospacedDigit())
-            .padding(.horizontal)
-    }
-
-    private func segmented(_ items: [(title: String, selected: Bool, action: () -> Void)],
-                           font: Font = .subheadline.bold()) -> some View {
-        HStack(spacing: 4) {
-            ForEach(items, id: \.title) { item in
-                Button(action: item.action) {
-                    Text(item.title)
-                        .font(font)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 7)
-                        .background(item.selected ? theme.buttonFill : Color.clear)
-                        .foregroundColor(item.selected ? theme.buttonText : .white)
-                        .clipShape(Capsule())
-                }
-                .accessibilityAddTraits(item.selected ? .isSelected : [])
+            VStack(spacing: 4) {
+                Text(title.uppercased())
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+                    .tracking(2)
+                    .foregroundStyle(selected ? m.accent : .white.opacity(0.45))
+                Text(Self.clockText(seconds))
+                    .font(.system(size: 44, weight: .light, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white.opacity(selected ? 1 : 0.45))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
             }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(selected ? m.accent.opacity(0.8) : .white.opacity(0.12), lineWidth: selected ? 2 : 1)
+            }
+            .contentShape(Rectangle())
         }
-        .padding(3)
-        .background(Color.white.opacity(0.15))
-        .clipShape(Capsule())
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(ChimeSessionSummary.duration(seconds))")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint("The Time wheel sets this part")
     }
 
-    /// The wheels set the interval, or the work or rest part.
-    private var minutesBinding: Binding<Int> {
-        guard workRest else { return $selectedMinutes }
-        let part = editingRest ? $restSeconds : $workSeconds
-        return Binding(get: { part.wrappedValue / 60 },
-                       set: { part.wrappedValue = $0 * 60 + part.wrappedValue % 60 })
+    /// During a session: the countdown ring. Tap it to pause.
+    private func runningFace(_ m: DeviceMaterial) -> some View {
+        GeometryReader { space in
+            ClockFaceView(
+                face: clockFace,
+                progress: ringProgress,
+                time: countdownText,
+                caption: manager.caption,
+                size: max(150, min(270, space.size.width - 40, space.size.height - 84)),
+                dimmed: manager.isPaused,
+                tint: manager.isResting ? .hex(0x6FD3A0) : m.accent
+            )
+            .accessibilityElement(children: .combine)
+            .tapToPause(isActive: isActive, isPaused: manager.isPaused, toggle: pauseOrResume)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
-    private var secondsBinding: Binding<Int> {
-        guard workRest else { return $selectedSeconds }
-        let part = editingRest ? $restSeconds : $workSeconds
-        return Binding(get: { part.wrappedValue % 60 },
-                       set: { part.wrappedValue = part.wrappedValue / 60 * 60 + $0 })
+    /// "0:30", "25:00"
+    static func clockText(_ seconds: Int) -> String {
+        String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    // MARK: - Bottom row: pause, start, time wheel
+
+    private func bottomRow(_ m: DeviceMaterial, compact: Bool) -> some View {
+        HStack(spacing: 14) {
+            PauseCap(isActive: isActive, isPaused: manager.isPaused, action: pauseOrResume)
+                .frame(width: 72)
+
+            StartStopButton(isActive: isActive, isEnabled: canStart, size: compact ? 96 : 118, action: startOrStop)
+                .frame(maxWidth: .infinity)
+
+            VStack(spacing: 6) {
+                EngravedText("Time", size: 9, on: m.well)
+                ThumbWheel(value: $timeWheel, axis: .vertical, color: m.wheel,
+                           pointsPerUnit: CGFloat(Self.durationSteps.count) * 10,
+                           accessibilityLabel: workRest ? (editingRest ? "Rest time" : "Work time") : "Interval",
+                           accessibilityValue: ChimeSessionSummary.duration(editedSeconds),
+                           accessibilityStep: 1 / Double(Self.durationSteps.count - 1))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .tactileWell(m.well)
+            .frame(width: 72)
+            .disabled(isActive)
+        }
     }
 
     /// "20s", "1m", "1m 30s", "25m"
@@ -258,36 +370,6 @@ struct IntervalTimerView: View {
         let m = seconds / 60, s = seconds % 60
         if m == 0 { return "\(s)s" }
         return s == 0 ? "\(m)m" : "\(m)m \(s)s"
-    }
-
-    /// "Rounds: No limit" or a number; the session ends by itself after them.
-    private var roundsRow: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Label("Rounds", systemImage: "repeat")
-                    .font(.headline)
-                Text(roundsDetail)
-                    .font(.caption)
-                    .foregroundColor(.white.opacity(0.7))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            Spacer()
-            roundButton("minus", label: "Fewer rounds", enabled: rounds > 0) { rounds -= 1 }
-            Text(rounds == 0 ? "No limit" : "\(rounds)")
-                .font(.headline.monospacedDigit())
-                .frame(minWidth: 64)
-                .accessibilityHidden(true)
-            roundButton("plus", label: "More rounds", enabled: rounds < Self.maxRounds) { rounds += 1 }
-        }
-        .foregroundColor(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color.white.opacity(0.15))
-        .cornerRadius(16)
-        .padding(.horizontal)
-        .accessibilityElement(children: .contain)
-        .accessibilityValue(rounds == 0 ? "No limit" : "\(rounds) rounds")
     }
 
     private var roundsDetail: String {
@@ -304,9 +386,8 @@ struct IntervalTimerView: View {
             Image(systemName: icon)
                 .font(.body.bold())
                 .frame(width: 36, height: 36)
-                .background(Color.white.opacity(enabled ? 0.25 : 0.1))
-                .clipShape(Circle())
         }
+        .buttonStyle(.tactileRound(face: theme.keyFace, glyph: .white, depth: 3))
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.5)
         .accessibilityLabel(label)
@@ -317,30 +398,6 @@ struct IntervalTimerView: View {
     /// The countdown, drawn in the clock face chosen in Settings. It takes
     /// the space that's left, so it fits smaller phones like the iPhone SE.
     /// Tap it to pause or resume.
-    private var runningView: some View {
-        VStack(spacing: 12) {
-            GeometryReader { space in
-                ClockFaceView(
-                    face: clockFace,
-                    progress: ringProgress,
-                    time: countdownText,
-                    caption: manager.caption,
-                    size: max(160, min(280, space.size.width - 48, space.size.height - 16)),
-                    dimmed: manager.isPaused
-                )
-                .accessibilityElement(children: .combine)
-                .tapToPause(isActive: isActive, isPaused: manager.isPaused, toggle: pauseOrResume)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-
-            Text(manager.isPaused ? "Paused · tap to resume" : runningDetail)
-                .font(.subheadline)
-                .foregroundColor(.white.opacity(manager.isPaused ? 0.85 : 0.6))
-        }
-        .padding(.bottom, 12)
-        .animation(.easeInOut(duration: 0.2), value: manager.isPaused)
-    }
-
     /// "Chimes every 30s", or what comes next in Work & Rest.
     private var runningDetail: String {
         let plan = manager.plan

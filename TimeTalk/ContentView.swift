@@ -15,6 +15,10 @@ struct ContentView: View {
     @CurrentTheme private var theme
     @CurrentClockFace private var clockFace
 
+    @AppStorage(SpeechSpeed.storageKey) private var speechSpeed: SpeechSpeed = .normal
+    @AppStorage(AutoStop.storageKey) private var autoStop: AutoStop = AutoStop.defaultChoice
+    @AppStorage(ScreenAwake.storageKey) private var keepScreenOn = true
+
     @State private var ringProgress: Double = 0
     @State private var showSupport = false
     @State private var showTipLine = false
@@ -25,38 +29,15 @@ struct ContentView: View {
     // MARK: - Body
 
     var body: some View {
-        ZStack {
-            theme.backgroundGradient
-                .ignoresSafeArea()
-
-            VStack(spacing: 0) {
-                ScreenHeader(title: "Time Tell")
-
-                // Ring + time, drawn in the chosen clock face. It takes the
-                // space that's left, so it never runs into the buttons on
-                // smaller phones like the iPhone SE.
-                GeometryReader { space in
-                    clock(size: min(280, space.size.width - 48, space.size.height - 16))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-
-                intervalPicker
-                    .padding(.bottom, 12)
-
-                // After a good session, a gentle tip line (never a pop-up).
-                ZStack {
-                    if showTipLine && !isActive {
-                        TipLine { showSupport = true }
-                    }
-                }
-                .frame(minHeight: 24)
-                .padding(.bottom, 10)
-
-                StartStopButton(isActive: isActive, action: startOrStop)
-                    .padding(.bottom, 20)
-            }
-            .animation(.easeInOut(duration: 0.2), value: isActive)
+        let m = theme.material
+        DeviceScreen { compact in
+            ScreenHeader(title: "Time Tell")
+            topRow(m, compact: compact).frame(height: compact ? 96 : 112)
+            display(m)
+            bottomRow(m, compact: compact).frame(height: compact ? 110 : 132)
         }
+        .background(theme.backgroundGradient.ignoresSafeArea())
+        .animation(.easeInOut(duration: 0.2), value: isActive)
         .sheet(isPresented: $showSupport, onDismiss: { showTipLine = false }) {
             SupportView()
                 .environmentObject(subscriptionManager)
@@ -72,17 +53,115 @@ struct ContentView: View {
         .onChange(of: timerManager.isTimerRunning) { running in
             if !running { updateRing() }
         }
+        .onChange(of: keepScreenOn) { _ in ScreenAwake.update() }
+    }
+
+    // MARK: - Top row: voice speed, interval, keep screen on
+
+    private func topRow(_ m: DeviceMaterial, compact: Bool) -> some View {
+        HStack(spacing: 14) {
+            Button(action: nextSpeed) {
+                VStack(spacing: 3) {
+                    Image(systemName: speechSpeed.symbol)
+                        .font(.system(size: 20, weight: .bold))
+                    Text(speechSpeed.shortName)
+                        .font(.system(size: 9, weight: .heavy, design: .rounded))
+                        .tracking(0.5)
+                }
+                .frame(width: 58, height: 58)
+            }
+            .buttonStyle(.tactileRound(face: m.button, glyph: m.glyph))
+            .frame(width: 72)
+            .accessibilityLabel("Speaking speed")
+            .accessibilityValue(speechSpeed.name)
+            .accessibilityHint("Changes how fast the time is spoken")
+
+            VStack(spacing: 8) {
+                EngravedText("Speak every", size: 10, on: m.well)
+                SlideSelector(selection: intervalIndex,
+                              titles: TimerManager.intervalChoices.map(TimerManager.intervalLabel),
+                              material: m, height: compact ? 44 : 54, fontSize: compact ? 16 : 17,
+                              accessibilityLabel: "Speak every")
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 10)
+            .tactileWell(m.well)
+
+            RockerSwitch(isOn: $keepScreenOn, symbol: "sun.max.fill", material: m,
+                         accessibilityLabel: "Keep screen on")
+                .padding(6)
+                .tactileWell(m.well, radius: 36)
+                .frame(width: compact ? 62 : 72)
+                .frame(width: 72)
+        }
+    }
+
+    /// The interval slider position, written straight to the timer.
+    private var intervalIndex: Binding<Int> {
+        Binding(
+            get: { TimerManager.intervalChoices.firstIndex(of: timerManager.announceEvery) ?? 1 },
+            set: { index in
+                timerManager.announceEvery = TimerManager.intervalChoices[index]
+                updateRing()
+            }
+        )
+    }
+
+    // MARK: - Display
+
+    private func display(_ m: DeviceMaterial) -> some View {
+        GeometryReader { space in
+            clock(size: min(270, space.size.width - 40, space.size.height - 84), tint: m.accent)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .overlay(alignment: .top) {
+            HStack {
+                DisplayPill(text: stateText, light: stateLight(m))
+                Spacer()
+                DisplayPill(text: "Voice · \(speechSpeed.name)")
+            }
+            .padding(10)
+        }
+        .overlay(alignment: .bottom) {
+            ZStack {
+                // After a good session, a gentle tip line (never a pop-up).
+                if showTipLine && !isActive {
+                    TipLine { showSupport = true }
+                } else {
+                    HStack {
+                        DisplayPill(text: autoStop == .off ? "No auto-stop" : "Auto-stop \(autoStop.shortName)")
+                        Spacer()
+                        DisplayPill(text: keepScreenOn ? "Screen stays on" : "Screen may lock")
+                    }
+                }
+            }
+            .padding(10)
+        }
+        .deviceDisplay(m)
+    }
+
+    private var stateText: String {
+        if timerManager.isPaused { return "Paused" }
+        if timerManager.isTimerRunning { return "Telling" }
+        return "Ready"
+    }
+
+    private func stateLight(_ m: DeviceMaterial) -> Color {
+        if timerManager.isPaused { return .hex(0xF2A93B) }
+        if timerManager.isTimerRunning { return m.accent }
+        return .white.opacity(0.3)
     }
 
     /// Tap the clock to pause or resume.
-    private func clock(size: CGFloat) -> some View {
+    private func clock(size: CGFloat, tint: Color) -> some View {
         ClockFaceView(
             face: clockFace,
             progress: ringProgress,
             time: TimerManager.displayString(for: timerManager.elapsed),
             caption: caption,
-            size: max(size, 160),
-            dimmed: timerManager.isPaused
+            size: max(size, 150),
+            dimmed: timerManager.isPaused,
+            tint: tint
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityTime)
@@ -97,31 +176,45 @@ struct ContentView: View {
         return "speaks every \(TimerManager.intervalLabel(timerManager.announceEvery))"
     }
 
-    // MARK: - Interval picker
+    // MARK: - Bottom row: pause, start, auto-stop
 
-    /// How often the time is spoken. Can be changed while running.
-    private var intervalPicker: some View {
-        HStack(spacing: 8) {
-            ForEach(TimerManager.intervalChoices, id: \.self) { seconds in
-                let selected = timerManager.announceEvery == seconds
-                Button {
-                    timerManager.announceEvery = seconds
-                    updateRing()
-                } label: {
-                    Text(TimerManager.intervalLabel(seconds))
-                        .font(.subheadline.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(selected ? theme.buttonFill : Color.white.opacity(0.2))
-                        .foregroundColor(selected ? theme.buttonText : .white)
-                        .cornerRadius(10)
+    private func bottomRow(_ m: DeviceMaterial, compact: Bool) -> some View {
+        HStack(spacing: 14) {
+            PauseCap(isActive: isActive, isPaused: timerManager.isPaused, action: pauseOrResume)
+                .frame(width: 72)
+
+            StartStopButton(isActive: isActive, size: compact ? 96 : 118, action: startOrStop)
+                .frame(maxWidth: .infinity)
+
+            Button(action: nextAutoStop) {
+                VStack(spacing: 2) {
+                    Text(autoStop == .off ? "∞" : autoStop.shortName)
+                        .font(.system(size: 19, weight: .bold, design: .rounded).monospacedDigit())
+                    Text("STOP")
+                        .font(.system(size: 8, weight: .heavy, design: .rounded))
+                        .tracking(1)
+                        .opacity(0.6)
                 }
-                .accessibilityLabel("Speak every \(TimerManager.spokenPhrase(for: seconds) ?? "")")
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                .frame(width: 58, height: 58)
             }
+            .buttonStyle(.tactileKey(face: m.key, glyph: .white))
+            .frame(width: 72)
+            .accessibilityLabel("Auto-stop")
+            .accessibilityValue(autoStop.name)
+            .accessibilityHint("Changes when a forgotten session stops by itself")
         }
-        .frame(maxWidth: 300)
-        .padding(.horizontal)
+    }
+
+    private func nextSpeed() {
+        let all = SpeechSpeed.allCases
+        let i = all.firstIndex(of: speechSpeed) ?? 0
+        speechSpeed = all[(i + 1) % all.count]
+    }
+
+    private func nextAutoStop() {
+        let all = AutoStop.allCases
+        let i = all.firstIndex(of: autoStop) ?? 0
+        autoStop = all[(i + 1) % all.count]
     }
 
     // MARK: - Actions

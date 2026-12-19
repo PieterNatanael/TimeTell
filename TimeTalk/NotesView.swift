@@ -32,19 +32,27 @@ struct NotesView: View {
     }
 
     var body: some View {
-        ZStack {
-            theme.backgroundGradient
-                .ignoresSafeArea()
+        let m = theme.material
+        DeviceScreen { _ in
+            ScreenHeader(title: "Notes")
 
             VStack(spacing: 0) {
-                ScreenHeader(title: "Time Tell Notes")
+                HStack {
+                    DisplayPill(text: "\(viewModel.openNotes.count) open", light: viewModel.openNotes.isEmpty ? nil : m.accent)
+                    Spacer()
+                    if !viewModel.doneNotes.isEmpty {
+                        DisplayPill(text: "\(viewModel.doneNotes.count) done")
+                    }
+                }
+                .padding(10)
 
                 if viewModel.notes.isEmpty {
                     emptyState
                 } else {
-                    noteList
+                    noteList(m)
                 }
-
+            }
+            .overlay(alignment: .bottom) {
                 if let deleted = viewModel.recentlyDeleted {
                     undoBar
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -54,10 +62,12 @@ struct NotesView: View {
                             withAnimation { viewModel.clearUndo(for: deleted.note.id) }
                         }
                 }
-
-                inputArea
             }
+            .deviceDisplay(m)
+
+            inputArea(m)
         }
+        .background(theme.backgroundGradient.ignoresSafeArea())
         .sheet(item: $editingNote) { note in
             NoteEditor(note: note) { newText in
                 withAnimation { _ = viewModel.updateText(of: note, to: newText) }
@@ -70,10 +80,10 @@ struct NotesView: View {
 
     // MARK: - List
 
-    private var noteList: some View {
+    private func noteList(_ m: DeviceMaterial) -> some View {
         List {
             ForEach(viewModel.openNotes) { note in
-                card(for: note)
+                card(for: note, m)
             }
             .onDelete { offsets in
                 let notes = viewModel.openNotes
@@ -90,7 +100,7 @@ struct NotesView: View {
                     .accessibilityAddTraits(.isHeader)
 
                 ForEach(viewModel.doneNotes) { note in
-                    card(for: note)
+                    card(for: note, m)
                 }
                 .onDelete { offsets in
                     let notes = viewModel.doneNotes
@@ -103,14 +113,15 @@ struct NotesView: View {
         .scrollDismissesKeyboard(.immediately)
     }
 
-    private func card(for note: Worry) -> some View {
+    /// A note is a strip of paper on the display.
+    private func card(for note: Worry, _ m: DeviceMaterial) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Button {
                 withAnimation(.easeInOut(duration: 0.25)) { viewModel.toggleRealized(for: note) }
             } label: {
                 Image(systemName: note.realized ? "checkmark.circle.fill" : "circle")
                     .font(.title2)
-                    .foregroundColor(note.realized ? theme.highlight : .secondary)
+                    .foregroundColor(note.realized ? m.key : .black.opacity(0.4))
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Done")
@@ -123,12 +134,12 @@ struct NotesView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(note.text)
                         .strikethrough(note.realized)
-                        .foregroundColor(note.realized ? .secondary : .primary)
+                        .foregroundColor(.black.opacity(note.realized ? 0.45 : 0.85))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .multilineTextAlignment(.leading)
                     Text("\(note.ageLabel()) · \(dateFormatter.string(from: note.timestamp))")
                         .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.black.opacity(0.45))
                 }
                 .contentShape(Rectangle())
             }
@@ -140,73 +151,82 @@ struct NotesView: View {
             } label: {
                 Image(systemName: "trash")
                     .font(.body)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(.black.opacity(0.45))
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Delete note")
         }
         .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(UIColor.secondarySystemGroupedBackground))
-        )
+        .background {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(m.shutter.gradient)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .clear],
+                                                     startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                }
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(m.shutter.shaded(0.4)).offset(y: 3))
+        }
+        .opacity(note.realized ? 0.72 : 1)
+        .padding(.bottom, 3)
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 5, leading: 16, bottom: 5, trailing: 16))
+        .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
     }
 
     // MARK: - Empty state
 
+    /// The full message when there's room; just the title when the
+    /// keyboard leaves only a sliver of display (iPhone SE).
     private var emptyState: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            Image(systemName: "note.text")
-                .font(.system(size: 44))
-                .foregroundColor(.white.opacity(0.85))
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: 12) {
+                Image(systemName: "note.text")
+                    .font(.system(size: 44))
+                    .foregroundColor(.white.opacity(0.85))
+                Text("No notes yet")
+                    .font(.title3.bold())
+                    .foregroundColor(.white)
+                Text("Write a goal, idea or reminder below.\nTap the circle when it's done.")
+                    .font(.subheadline)
+                    .multilineTextAlignment(.center)
+                    .foregroundColor(.white.opacity(0.8))
+            }
             Text("No notes yet")
-                .font(.title3.bold())
-                .foregroundColor(.white)
-            Text("Write a goal, idea or reminder below.\nTap the circle when it's done.")
-                .font(.subheadline)
-                .multilineTextAlignment(.center)
-                .foregroundColor(.white.opacity(0.8))
-            Spacer()
+                .font(.headline)
+                .foregroundColor(.white.opacity(0.85))
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 32)
         .accessibilityElement(children: .combine)
     }
 
     // MARK: - Input
 
-    private var inputArea: some View {
-        VStack(spacing: 10) {
-            TextField("New note", text: $newNoteText)
+    private func inputArea(_ m: DeviceMaterial) -> some View {
+        HStack(spacing: 12) {
+            TextField("New note", text: $newNoteText,
+                      prompt: Text("New note").foregroundColor(.white.opacity(0.45)))
                 .focused($fieldFocused)
                 .submitLabel(.done)
                 .onSubmit(addNote)
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(Color(UIColor.secondarySystemGroupedBackground))
-                )
+                .foregroundColor(.white)
+                .tint(m.accent)
+                .padding(.horizontal, 16)
+                .frame(height: 58)
+                .tactileWell(m.well, radius: 18)
 
             Button(action: addNote) {
-                Text("Save Note")
-                    .font(.title3.bold())
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(theme.highlight)
-                    .foregroundColor(theme.onHighlight)
-                    .cornerRadius(12)
-                    .shadow(color: Color.black.opacity(0.25), radius: 4, x: 0, y: 2)
+                Image(systemName: "plus")
+                    .font(.system(size: 26, weight: .semibold))
+                    .frame(width: 62, height: 62)
             }
+            .buttonStyle(.tactileRound(face: m.shutter, glyph: .black.opacity(0.8), depth: 5))
             .disabled(!canSave)
-            .opacity(canSave ? 1 : 0.6)
+            .opacity(canSave ? 1 : 0.55)
+            .accessibilityLabel("Save note")
         }
-        .padding(.horizontal)
-        .padding(.top, 10)
-        .padding(.bottom, 14)
     }
 
     /// Shown after a delete, whether by the trash button or a swipe.
@@ -223,10 +243,8 @@ struct NotesView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .background(Color.black.opacity(0.75))
-        .cornerRadius(12)
-        .padding(.horizontal)
-        .padding(.top, 8)
+        .background(Color.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(10)
     }
 
     // MARK: - Actions
