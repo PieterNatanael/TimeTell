@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage(AppTheme.storageKey) private var chosenTheme: AppTheme = .ocean
     @CurrentTheme private var theme
     @CurrentClockFace private var clockFace
+    @CurrentDisplayStyle private var displayStyle
     @AppStorage(SpeechSpeed.storageKey) private var speechSpeed: SpeechSpeed = .normal
     @AppStorage(SpeechVoice.storageKey) private var voiceID = ""
     @AppStorage(ChimeSound.storageKey) private var chimeSoundID = ChimeSound.bell.rawValue
@@ -122,6 +123,12 @@ struct SettingsView: View {
                 }
                 .accessibilityAddTraits(option == theme ? .isSelected : [])
                 .accessibilityHint(locked ? "Supporter extra. Opens Support TimeTell." : "")
+            }
+
+            NavigationLink {
+                DisplayStylePickerView().environmentObject(subscriptionManager)
+            } label: {
+                extraRow("Display", systemImage: "square.grid.3x3.fill", value: displayStyle.name)
             }
 
             NavigationLink {

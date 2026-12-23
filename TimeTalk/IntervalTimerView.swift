@@ -14,6 +14,7 @@ struct IntervalTimerView: View {
     @EnvironmentObject var subscriptionManager: SubscriptionManager
     @CurrentTheme private var theme
     @CurrentClockFace private var clockFace
+    @CurrentDisplayStyle private var displayStyle
 
     // Remembered, so the tab opens on the last interval used.
     @AppStorage("Chime.minutes") private var selectedMinutes = 0
@@ -252,7 +253,7 @@ struct IntervalTimerView: View {
     private func stateLight(_ m: DeviceMaterial) -> Color {
         if manager.isPaused { return .hex(0xF2A93B) }
         if manager.isRunning { return manager.isResting ? .hex(0x6FD3A0) : m.accent }
-        return .white.opacity(0.3)
+        return displayStyle.ink.opacity(0.3)
     }
 
     /// Before a session: the length the wheel sets, big.
@@ -264,13 +265,44 @@ struct IntervalTimerView: View {
                     partReadout("Rest", restSeconds, selected: editingRest, m) { editingRest = true }
                 }
                 .padding(.horizontal, 16)
-                Text("Tap Work or Rest, then roll the Time wheel")
+                if displayStyle == .pixel {
+                    PixelText("Tap Work or Rest\nthen roll the Time wheel", pixel: 2, color: .white.opacity(0.55))
+                } else if displayStyle == .led {
+                    LedText("Tap Work or Rest, then roll the Time wheel", size: 12, color: m.accent.opacity(0.6))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 16)
+                } else {
+                    Text("Tap Work or Rest, then roll the Time wheel")
+                        .font(.footnote)
+                        .foregroundStyle(displayStyle.ink.opacity(0.55))
+                }
+            } else if displayStyle == .pixel {
+                PixelText(Self.clockText(totalSeconds), pixel: 10, maxWidth: 240)
+                PixelText("chimes every \(intervalLabel(totalSeconds))\nroll the Time wheel",
+                          pixel: 2, maxWidth: 260, color: .white.opacity(0.55))
+                    .padding(.top, 8)
+            } else if displayStyle == .flip {
+                FlipText(Self.clockText(totalSeconds), cardWidth: 66, maxWidth: 270)
+                Text("chimes every \(intervalLabel(totalSeconds)) · roll the Time wheel")
                     .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+            } else if displayStyle == .led {
+                SegmentText(Self.clockText(totalSeconds), digitHeight: 84, maxWidth: 250, color: m.accent)
+                LedText("chimes every \(intervalLabel(totalSeconds)) · roll the Time wheel",
+                        size: 12, color: m.accent.opacity(0.6))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
             } else {
                 Text(Self.clockText(totalSeconds))
                     .font(clockFace.digitFont)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(displayStyle.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .padding(.horizontal, 20)
@@ -278,7 +310,7 @@ struct IntervalTimerView: View {
                     .animation(.easeOut(duration: 0.15), value: totalSeconds)
                 Text("chimes every \(intervalLabel(totalSeconds)) · roll the Time wheel")
                     .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(displayStyle.ink.opacity(0.55))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .padding(.horizontal, 16)
@@ -291,22 +323,38 @@ struct IntervalTimerView: View {
     private func partReadout(_ title: String, _ seconds: Int, selected: Bool,
                              _ m: DeviceMaterial, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 4) {
-                Text(title.uppercased())
-                    .font(.system(size: 12, weight: .heavy, design: .rounded))
-                    .tracking(2)
-                    .foregroundStyle(selected ? m.accent : .white.opacity(0.45))
-                Text(Self.clockText(seconds))
-                    .font(.system(size: 44, weight: .light, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white.opacity(selected ? 1 : 0.45))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
+            VStack(spacing: displayStyle == .glass ? 4 : 10) {
+                if displayStyle == .flip {
+                    Text(title.uppercased())
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                        .tracking(2)
+                        .foregroundStyle(selected ? m.accent : .white.opacity(0.45))
+                    FlipText(Self.clockText(seconds), cardWidth: 28, maxWidth: 120, dimmed: !selected)
+                } else if displayStyle == .led {
+                    LedText(title, size: 12, color: m.accent.opacity(selected ? 1 : 0.45))
+                    SegmentText(Self.clockText(seconds), digitHeight: 40, maxWidth: 110,
+                                color: m.accent.opacity(selected ? 1 : 0.35))
+                } else if displayStyle == .pixel {
+                    PixelText(title, pixel: 2, color: selected ? m.accent : .white.opacity(0.45))
+                    PixelText(Self.clockText(seconds), pixel: 6, maxWidth: 120,
+                              color: .white.opacity(selected ? 1 : 0.45))
+                } else {
+                    Text(title.uppercased())
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                        .tracking(2)
+                        .foregroundStyle(selected ? displayStyle.accent(m.accent) : displayStyle.ink.opacity(0.45))
+                    Text(Self.clockText(seconds))
+                        .font(.system(size: 44, weight: .light, design: .rounded).monospacedDigit())
+                        .foregroundStyle(displayStyle.ink.opacity(selected ? 1 : 0.45))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
             .background {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(selected ? m.accent.opacity(0.8) : .white.opacity(0.12), lineWidth: selected ? 2 : 1)
+                RoundedRectangle(cornerRadius: displayStyle == .pixel ? 2 : (displayStyle == .led ? 8 : 14), style: .continuous)
+                    .strokeBorder(selected ? displayStyle.accent(m.accent).opacity(0.8) : displayStyle.ink.opacity(0.15), lineWidth: selected ? 2 : 1)
             }
             .contentShape(Rectangle())
         }
@@ -326,7 +374,8 @@ struct IntervalTimerView: View {
                 caption: manager.caption,
                 size: max(150, min(270, space.size.width - 40, space.size.height - 84)),
                 dimmed: manager.isPaused,
-                tint: manager.isResting ? .hex(0x6FD3A0) : m.accent
+                tint: manager.isResting ? .hex(0x6FD3A0) : m.accent,
+                style: displayStyle
             )
             .accessibilityElement(children: .combine)
             .tapToPause(isActive: isActive, isPaused: manager.isPaused, toggle: pauseOrResume)

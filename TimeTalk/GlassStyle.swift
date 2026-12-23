@@ -236,24 +236,28 @@ extension View {
 
     /// The device's screen: dark glass with a soft glow, set in a well.
     func deviceDisplay(_ material: DeviceMaterial) -> some View {
-        self
+        modifier(DeviceDisplay(material: material))
+    }
+}
+
+/// The screen set into the body: dark glass, the 8-bit LCD or the LED
+/// panel, as chosen in Settings.
+private struct DeviceDisplay: ViewModifier {
+    let material: DeviceMaterial
+    @CurrentDisplayStyle private var style
+
+    func body(content: Content) -> some View {
+        let radius = style.screenRadius
+        content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                ZStack {
-                    material.display
-                    RadialGradient(colors: [material.accent.opacity(0.10), .clear],
-                                   center: .center, startRadius: 10, endRadius: 260)
-                    LinearGradient(colors: [.white.opacity(0.07), .clear, .clear],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background { DisplayScreenBackground(style: style, material: material) }
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(.black.opacity(0.5), lineWidth: 1)
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(.black.opacity(0.5), lineWidth: style == .pixel ? 2 : 1)
             }
             .padding(5)
-            .tactileWell(material.well, radius: 22)
+            .tactileWell(material.well, radius: radius + 4)
     }
 }
 
@@ -286,8 +290,38 @@ struct EngravedText: View {
 struct DisplayPill: View {
     let text: String
     var light: Color? = nil
+    @CurrentDisplayStyle private var style
+    @CurrentTheme private var theme
 
     var body: some View {
+        switch style {
+        case .glass: glassBody
+        case .pixel: pixelBody
+        case .led:   ledBody
+        case .paper, .flip: glassBody
+        }
+    }
+
+    /// A status readout like on a stereo: a small round LED and narrow capitals.
+    private var ledBody: some View {
+        HStack(spacing: 6) {
+            if let light {
+                Circle().fill(light)
+                    .frame(width: 6, height: 6)
+                    .shadow(color: light, radius: 3)
+            }
+            LedText(text, size: 12, color: theme.material.accent.opacity(0.85))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(theme.material.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(text)
+    }
+
+    private var glassBody: some View {
         HStack(spacing: 6) {
             if let light {
                 Circle().fill(light)
@@ -299,10 +333,31 @@ struct DisplayPill: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
-        .foregroundStyle(.white.opacity(0.82))
+        .foregroundStyle(style.ink.opacity(0.82))
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(style.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    /// A boxed readout in the pixel font; a smaller font when space is short.
+    private var pixelBody: some View {
+        HStack(spacing: 6) {
+            if let light {
+                Rectangle().fill(light)
+                    .frame(width: 6, height: 6)
+                    .shadow(color: light.opacity(0.9), radius: 3)
+            }
+            ViewThatFits(in: .horizontal) {
+                // One size for every box, so a row of them lines up.
+                PixelText(text, pixel: 1.5, color: .white.opacity(0.88))
+                PixelText(text, pixel: 1, color: .white.opacity(0.88))
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .overlay(Rectangle().strokeBorder(.white.opacity(0.25), lineWidth: 1.5))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(text)
     }
 }
 
@@ -597,5 +652,730 @@ struct SlideSelector: View {
         guard i != selection else { return }
         TactileClick.thunk()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { selection = i }
+    }
+}
+
+// MARK: - 8-bit display
+
+/// A 5×7 bitmap font drawn square by square, so the 8-bit display needs no
+/// bundled font file. Covers digits, A–Z (lowercase is shown as capitals)
+/// and the punctuation the app's readouts use.
+enum PixelFont {
+    static let rows = 7
+
+    private static let table: [Character: [String]] = [
+        "0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
+        "1": ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
+        "2": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
+        "3": ["#####", "...#.", "..#..", "...#.", "....#", "#...#", ".###."],
+        "4": ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
+        "5": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
+        "6": ["..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."],
+        "7": ["#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."],
+        "8": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
+        "9": [".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."],
+        "A": [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+        "B": ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."],
+        "C": [".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."],
+        "D": ["###..", "#..#.", "#...#", "#...#", "#...#", "#..#.", "###.."],
+        "E": ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+        "F": ["#####", "#....", "#....", "####.", "#....", "#....", "#...."],
+        "G": [".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".####"],
+        "H": ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+        "I": ["###", ".#.", ".#.", ".#.", ".#.", ".#.", "###"],
+        "J": ["..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."],
+        "K": ["#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"],
+        "L": ["#....", "#....", "#....", "#....", "#....", "#....", "#####"],
+        "M": ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
+        "N": ["#...#", "#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#"],
+        "O": [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+        "P": ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."],
+        "Q": [".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"],
+        "R": ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
+        "S": [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
+        "T": ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
+        "U": ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+        "V": ["#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."],
+        "W": ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "#.#.#", ".#.#."],
+        "X": ["#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"],
+        "Y": ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
+        "Z": ["#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"],
+        " ": ["...", "...", "...", "...", "...", "...", "..."],
+        ":": ["..", "##", "##", "..", "##", "##", ".."],
+        ".": ["..", "..", "..", "..", "..", "##", "##"],
+        ",": ["..", "..", "..", "..", "##", ".#", "#."],
+        "·": ["..", "..", "..", "##", "##", "..", ".."],
+        "-": ["....", "....", "....", "####", "....", "....", "...."],
+        "+": [".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."],
+        "/": ["....#", "...#.", "...#.", "..#..", ".#...", ".#...", "#...."],
+        "'": ["#", "#", "#", ".", ".", ".", "."],
+        "!": ["#", "#", "#", "#", "#", ".", "#"],
+        "?": [".###.", "#...#", "....#", "...#.", "..#..", ".....", "..#.."],
+        "&": [".##..", "#..#.", "#.#..", ".#...", "#.#.#", "#..#.", ".##.#"],
+        "%": ["##...", "##..#", "...#.", "..#..", ".#...", "#..##", "...##"],
+        "(": ["..#", ".#.", "#..", "#..", "#..", ".#.", "..#"],
+        ")": ["#..", ".#.", "..#", "..#", "..#", ".#.", "#.."],
+        "∞": [".......", ".......", ".##.##.", "#..#..#", ".##.##.", ".......", "......."],
+    ]
+
+    /// The glyph for a character; anything the font lacks shows as "?".
+    static func glyph(_ c: Character) -> [String] {
+        if let g = table[c] { return g }
+        if let g = table[Character(String(c).uppercased())] { return g }
+        if c == "×" { return table["X"]! }
+        return table["?"]!
+    }
+
+    /// Width in squares of one line, with one blank square between glyphs.
+    static func columns(_ line: Substring) -> Int {
+        guard !line.isEmpty else { return 0 }
+        return line.reduce(0) { $0 + glyph($1)[0].count + 1 } - 1
+    }
+}
+
+/// Text in the 8-bit font. `pixel` is the size of one square; give
+/// `maxWidth` to shrink it so the text fits. "\n" starts a new line.
+struct PixelText: View {
+    let text: String
+    var pixel: CGFloat = 3
+    var maxWidth: CGFloat? = nil
+    var color: Color = .white
+    var alignment: HorizontalAlignment = .center
+
+    init(_ text: String, pixel: CGFloat = 3, maxWidth: CGFloat? = nil,
+         color: Color = .white, alignment: HorizontalAlignment = .center) {
+        self.text = text
+        self.pixel = pixel
+        self.maxWidth = maxWidth
+        self.color = color
+        self.alignment = alignment
+    }
+
+    private var lines: [Substring] { text.split(separator: "\n", omittingEmptySubsequences: false) }
+
+    /// Square size actually used: snapped to half points so edges stay crisp.
+    private var square: CGFloat {
+        let widest = CGFloat(lines.map(PixelFont.columns).max() ?? 0)
+        var p = pixel
+        if let maxWidth, widest > 0 { p = min(p, maxWidth / widest) }
+        return max(1, (p * 2).rounded(.down) / 2)
+    }
+
+    var body: some View {
+        let p = square
+        let lines = self.lines
+        let widths = lines.map { CGFloat(PixelFont.columns($0)) * p }
+        let width = widths.max() ?? 0
+        let lineGap = 3 * p
+        let height = CGFloat(lines.count) * CGFloat(PixelFont.rows) * p + CGFloat(max(0, lines.count - 1)) * lineGap
+        // A hairline between squares, like the dots of an old LCD.
+        let inset = p >= 3 ? p * 0.12 : 0
+
+        Canvas { context, _ in
+            var path = Path()
+            for (index, line) in lines.enumerated() {
+                var x: CGFloat
+                switch alignment {
+                case .leading:  x = 0
+                case .trailing: x = width - widths[index]
+                default:        x = (width - widths[index]) / 2
+                }
+                let top = CGFloat(index) * (CGFloat(PixelFont.rows) * p + lineGap)
+                for character in line {
+                    let glyph = PixelFont.glyph(character)
+                    for (row, bits) in glyph.enumerated() {
+                        for (column, bit) in bits.enumerated() where bit == "#" {
+                            path.addRect(CGRect(x: x + CGFloat(column) * p + inset / 2,
+                                                y: top + CGFloat(row) * p + inset / 2,
+                                                width: p - inset, height: p - inset))
+                        }
+                    }
+                    x += CGFloat(glyph[0].count + 1) * p
+                }
+            }
+            context.fill(path, with: .color(color))
+        }
+        .frame(width: width, height: height)
+        // Phosphor glow.
+        .shadow(color: color.opacity(0.45), radius: max(1.5, p * 0.6))
+        .accessibilityElement()
+        .accessibilityLabel(text.replacingOccurrences(of: "\n", with: " "))
+    }
+}
+
+extension String {
+    /// Breaks a readout into short lines for the 8-bit display.
+    var pixelLines: String {
+        replacingOccurrences(of: " · ", with: "\n").replacingOccurrences(of: ", ", with: "\n")
+    }
+}
+
+/// The 8-bit screen: dark glass in the theme's light, with a grid of LCD
+/// dots and faint scan lines.
+struct PixelScreenBackground: View {
+    let material: DeviceMaterial
+
+    var body: some View {
+        ZStack {
+            material.accent.shaded(0.9)
+            RadialGradient(colors: [material.accent.opacity(0.16), .clear],
+                           center: .center, startRadius: 10, endRadius: 300)
+            Canvas { context, size in
+                let step: CGFloat = 3
+                var grid = Path()
+                var x: CGFloat = 0
+                while x < size.width { grid.addRect(CGRect(x: x, y: 0, width: 0.6, height: size.height)); x += step }
+                var y: CGFloat = 0
+                while y < size.height { grid.addRect(CGRect(x: 0, y: y, width: size.width, height: 0.6)); y += step }
+                context.fill(grid, with: .color(.black.opacity(0.28)))
+            }
+            LinearGradient(colors: [.white.opacity(0.05), .clear, .black.opacity(0.25)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .drawingGroup()
+        .allowsHitTesting(false)
+    }
+}
+
+/// A clock ring drawn on a coarse grid, so it looks rasterized. The
+/// clock face picks its weight: Bold is thick, Elegant thin, Ticks and
+/// Dots break it into segments.
+struct PixelRing: View {
+    let face: ClockFace
+    let progress: Double
+    let size: CGFloat
+    let tint: Color
+
+    var body: some View {
+        let cells = 33
+        let cell = size / CGFloat(cells)
+        let center = CGFloat(cells - 1) / 2
+        let radius: CGFloat = 14.6
+        let band: CGFloat = {
+            switch face {
+            case .bold:    return 3.2
+            case .elegant: return 1.1
+            default:       return 2.0
+            }
+        }()
+        let segments: Int? = {
+            switch face {
+            case .ticks: return 60
+            case .dots:  return 24
+            default:     return nil
+            }
+        }()
+
+        Canvas { context, _ in
+            var lit = Path()
+            var unlit = Path()
+            let gap = cell * 0.14
+            for i in 0..<cells {
+                for j in 0..<cells {
+                    let dx = CGFloat(i) - center
+                    let dy = CGFloat(j) - center
+                    let distance = (dx * dx + dy * dy).squareRoot()
+                    guard distance <= radius, distance > radius - band else { continue }
+                    var angle = atan2(Double(dx), Double(-dy))
+                    if angle < 0 { angle += 2 * .pi }
+                    let share = angle / (2 * .pi)
+                    if let segments {
+                        // Only every other segment is drawn.
+                        if Int(share * Double(segments * 2)) % 2 == 1 { continue }
+                    }
+                    let rect = CGRect(x: CGFloat(i) * cell + gap / 2, y: CGFloat(j) * cell + gap / 2,
+                                      width: cell - gap, height: cell - gap)
+                    if share < progress { lit.addRect(rect) } else { unlit.addRect(rect) }
+                }
+            }
+            context.fill(unlit, with: .color(.white.opacity(0.12)))
+            context.fill(lit, with: .color(tint))
+        }
+        .frame(width: size, height: size)
+        .shadow(color: tint.opacity(0.5), radius: 4)
+        .animation(.easeInOut(duration: 0.3), value: progress)
+    }
+}
+
+// MARK: - LED display
+
+/// Shared background for every display style, so Settings previews match.
+struct DisplayScreenBackground: View {
+    let style: DisplayStyle
+    let material: DeviceMaterial
+
+    var body: some View {
+        switch style {
+        case .glass:
+            ZStack {
+                material.display
+                RadialGradient(colors: [material.accent.opacity(0.10), .clear],
+                               center: .center, startRadius: 10, endRadius: 260)
+                LinearGradient(colors: [.white.opacity(0.07), .clear, .clear],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        case .pixel:
+            PixelScreenBackground(material: material)
+        case .led:
+            LedScreenBackground(material: material)
+        case .paper:
+            PaperScreenBackground(material: material)
+        case .flip:
+            FlipScreenBackground(material: material)
+        }
+    }
+}
+
+/// Smoked glass over the LEDs: almost black, a faint wash of the theme's
+/// light, and a soft reflection across the top.
+struct LedScreenBackground: View {
+    let material: DeviceMaterial
+
+    var body: some View {
+        ZStack {
+            material.accent.shaded(0.94)
+            RadialGradient(colors: [material.accent.opacity(0.09), .clear],
+                           center: .center, startRadius: 20, endRadius: 280)
+            LinearGradient(stops: [.init(color: .white.opacity(0.08), location: 0),
+                                   .init(color: .white.opacity(0.025), location: 0.3),
+                                   .init(color: .clear, location: 0.55)],
+                           startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.clear, .black.opacity(0.35)], startPoint: .center, endPoint: .bottom)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Numbers on a seven-segment display, leaning a little like an LED clock.
+/// Unlit segments stay faintly visible. Draws digits, ":", ".", "-" and
+/// spaces; other characters are skipped.
+struct SegmentText: View {
+    let text: String
+    var digitHeight: CGFloat = 60
+    var maxWidth: CGFloat? = nil
+    var color: Color = .red
+
+    init(_ text: String, digitHeight: CGFloat = 60, maxWidth: CGFloat? = nil, color: Color = .red) {
+        self.text = text
+        self.digitHeight = digitHeight
+        self.maxWidth = maxWidth
+        self.color = color
+    }
+
+    private static let lean: CGFloat = 0.1   // horizontal shift per unit of height
+
+    /// Segments a–g lit for each digit.
+    private static let digits: [Character: String] = [
+        "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc",
+        "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg", "-": "g",
+    ]
+
+    private enum Glyph { case digit(String), colon, dot, space }
+
+    private var glyphs: [Glyph] {
+        text.compactMap { c in
+            if let segments = Self.digits[c] { return .digit(segments) }
+            switch c {
+            case ":": return .colon
+            case ".": return .dot
+            case " ": return .space
+            default:  return nil
+            }
+        }
+    }
+
+    private static func width(of glyph: Glyph, h: CGFloat) -> CGFloat {
+        switch glyph {
+        case .digit: return h * 0.5
+        case .colon: return h * 0.16
+        case .dot:   return h * 0.12
+        case .space: return h * 0.3
+        }
+    }
+
+    private func totalWidth(h: CGFloat) -> CGFloat {
+        let glyphs = self.glyphs
+        guard !glyphs.isEmpty else { return 0 }
+        let gaps = CGFloat(glyphs.count - 1) * h * 0.13
+        return glyphs.reduce(0) { $0 + Self.width(of: $1, h: h) } + gaps + h * Self.lean
+    }
+
+    private var height: CGFloat {
+        var h = digitHeight
+        if let maxWidth {
+            let w = totalWidth(h: h)
+            if w > maxWidth, w > 0 { h *= maxWidth / w }
+        }
+        return h
+    }
+
+    var body: some View {
+        let h = height
+        let glyphs = self.glyphs
+        let t = h * 0.11                           // segment thickness
+        Canvas { context, _ in
+            var lit = Path()
+            var ghost = Path()
+            var x: CGFloat = 0
+            func lean(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + (h - p.y) * Self.lean, y: p.y) }
+            func segment(_ from: CGPoint, _ to: CGPoint) -> Path {
+                // A long hexagon with pointed ends, a hair short of its neighbours.
+                let gap = t * 0.25
+                var path = Path()
+                if from.y == to.y {
+                    let x0 = from.x + gap, x1 = to.x - gap, y = from.y
+                    path.addLines([CGPoint(x: x0, y: y), CGPoint(x: x0 + t / 2, y: y - t / 2),
+                                   CGPoint(x: x1 - t / 2, y: y - t / 2), CGPoint(x: x1, y: y),
+                                   CGPoint(x: x1 - t / 2, y: y + t / 2), CGPoint(x: x0 + t / 2, y: y + t / 2)].map(lean))
+                } else {
+                    let y0 = from.y + gap, y1 = to.y - gap, cx = from.x
+                    path.addLines([CGPoint(x: cx, y: y0), CGPoint(x: cx + t / 2, y: y0 + t / 2),
+                                   CGPoint(x: cx + t / 2, y: y1 - t / 2), CGPoint(x: cx, y: y1),
+                                   CGPoint(x: cx - t / 2, y: y1 - t / 2), CGPoint(x: cx - t / 2, y: y0 + t / 2)].map(lean))
+                }
+                path.closeSubpath()
+                return path
+            }
+            for (index, glyph) in glyphs.enumerated() {
+                let w = Self.width(of: glyph, h: h)
+                switch glyph {
+                case .digit(let on):
+                    let l = x + t / 2, r = x + w - t / 2
+                    let top = t / 2, mid = h / 2, bottom = h - t / 2
+                    let all: [(Character, Path)] = [
+                        ("a", segment(CGPoint(x: l, y: top), CGPoint(x: r, y: top))),
+                        ("b", segment(CGPoint(x: r, y: top), CGPoint(x: r, y: mid))),
+                        ("c", segment(CGPoint(x: r, y: mid), CGPoint(x: r, y: bottom))),
+                        ("d", segment(CGPoint(x: l, y: bottom), CGPoint(x: r, y: bottom))),
+                        ("e", segment(CGPoint(x: l, y: mid), CGPoint(x: l, y: bottom))),
+                        ("f", segment(CGPoint(x: l, y: top), CGPoint(x: l, y: mid))),
+                        ("g", segment(CGPoint(x: l, y: mid), CGPoint(x: r, y: mid))),
+                    ]
+                    for (name, path) in all {
+                        if on.contains(name) { lit.addPath(path) } else { ghost.addPath(path) }
+                    }
+                case .colon:
+                    for y in [h * 0.32, h * 0.68] {
+                        let c = lean(CGPoint(x: x + w / 2, y: y))
+                        lit.addEllipse(in: CGRect(x: c.x - t * 0.6, y: c.y - t * 0.6, width: t * 1.2, height: t * 1.2))
+                    }
+                case .dot:
+                    let c = lean(CGPoint(x: x + w / 2, y: h - t * 0.6))
+                    lit.addEllipse(in: CGRect(x: c.x - t * 0.6, y: c.y - t * 0.6, width: t * 1.2, height: t * 1.2))
+                case .space:
+                    break
+                }
+                x += w + (index < glyphs.count - 1 ? h * 0.13 : 0)
+            }
+            context.fill(ghost, with: .color(color.opacity(0.08)))
+            context.fill(lit, with: .color(color))
+        }
+        .frame(width: totalWidth(h: h), height: h)
+        // LED bloom: a tight glow and a wide one.
+        .shadow(color: color.opacity(0.75), radius: max(2, h * 0.05))
+        .shadow(color: color.opacity(0.35), radius: max(4, h * 0.16))
+        .accessibilityElement()
+        .accessibilityLabel(text)
+    }
+}
+
+/// Words on the LED display: narrow capitals in the display's light.
+struct LedText: View {
+    let text: String
+    var size: CGFloat = 13
+    var color: Color
+
+    init(_ text: String, size: CGFloat = 13, color: Color) {
+        self.text = text
+        self.size = size
+        self.color = color
+    }
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: size, weight: .semibold).width(.condensed))
+            .tracking(size * 0.1)
+            .foregroundStyle(color)
+            .shadow(color: color.opacity(0.6), radius: size * 0.3)
+            .multilineTextAlignment(.center)
+    }
+}
+
+/// The clock ring as a circle of LED dashes. The clock face picks their
+/// shape: Ticks has long marks every five, Dots is round, Bold is thick,
+/// Elegant thin.
+struct LedRing: View {
+    let face: ClockFace
+    let progress: Double
+    let size: CGFloat
+    let tint: Color
+
+    var body: some View {
+        let count: Int
+        let length: CGFloat
+        let thickness: CGFloat
+        switch face {
+        case .classic: (count, length, thickness) = (60, size * 0.05, size * 0.014)
+        case .ticks:   (count, length, thickness) = (60, size * 0.045, size * 0.012)
+        case .dots:    (count, length, thickness) = (36, size * 0.026, size * 0.026)
+        case .bold:    (count, length, thickness) = (40, size * 0.07, size * 0.03)
+        case .elegant: (count, length, thickness) = (90, size * 0.04, size * 0.007)
+        }
+        let litCount = Int((progress * Double(count)).rounded(.down))
+
+        return Canvas { context, canvas in
+            let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
+            var lit = Path()
+            var ghost = Path()
+            for index in 0..<count {
+                let long = face == .ticks && index % 5 == 0
+                let len = long ? length * 1.6 : length
+                let radius = size / 2 - length * 0.9 - 6
+                let rect = CGRect(x: -thickness / 2, y: -radius - len / 2, width: thickness, height: len)
+                let shape = Path(roundedRect: rect, cornerRadius: thickness / 2)
+                let angle = Double(index) / Double(count) * 2 * .pi
+                let transform = CGAffineTransform(translationX: center.x, y: center.y).rotated(by: angle)
+                let placed = shape.applying(transform)
+                if index < litCount { lit.addPath(placed) } else { ghost.addPath(placed) }
+            }
+            context.fill(ghost, with: .color(tint.opacity(0.1)))
+            context.fill(lit, with: .color(tint))
+        }
+        .frame(width: size, height: size)
+        .shadow(color: tint.opacity(0.7), radius: 3)
+        .shadow(color: tint.opacity(0.3), radius: 9)
+        .animation(.easeInOut(duration: 0.3), value: litCount)
+    }
+}
+
+// MARK: - Paper display
+
+/// A matte e-ink screen: warm light grey with a faint grain and the
+/// shadow of the bezel along the top.
+struct PaperScreenBackground: View {
+    let material: DeviceMaterial
+
+    var body: some View {
+        ZStack {
+            Color.hex(0xE7E4DB)
+            material.accent.opacity(0.035)
+            Canvas { context, size in
+                // Fixed "random" grain, so it never shimmers between frames.
+                var seed: UInt64 = 0x9E3779B97F4A7C15
+                func next() -> CGFloat {
+                    seed = seed &* 6364136223846793005 &+ 1442695040888963407
+                    return CGFloat((seed >> 33) % 10_000) / 10_000
+                }
+                var grain = Path()
+                let count = Int(size.width * size.height / 90)
+                for _ in 0..<count {
+                    grain.addRect(CGRect(x: next() * size.width, y: next() * size.height, width: 0.8, height: 0.8))
+                }
+                context.fill(grain, with: .color(.black.opacity(0.07)))
+            }
+            LinearGradient(stops: [.init(color: .black.opacity(0.13), location: 0),
+                                   .init(color: .clear, location: 0.06)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .drawingGroup()
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - Flip display
+
+/// The housing behind split-flap cards: matte black plastic.
+struct FlipScreenBackground: View {
+    let material: DeviceMaterial
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [.hex(0x1D1E21), .hex(0x111214)], startPoint: .top, endPoint: .bottom)
+            material.accent.opacity(0.03)
+            LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.08))
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// One split-flap card. When its character changes, the top half of the
+/// old card folds down and the new bottom half lands, as on a flip clock.
+struct FlipCard: View {
+    let character: String
+    let width: CGFloat
+    var dimmed = false
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var current: String = ""
+    @State private var previous: String = ""
+    @State private var topAngle: Double = 0      // old top half: 0 → -90
+    @State private var bottomAngle: Double = 0   // new bottom half: 90 → 0
+
+    private var height: CGFloat { width * 1.42 }
+
+    var body: some View {
+        ZStack {
+            // Behind: the new top half and the old bottom half.
+            face(current).mask(half(top: true))
+            face(previous.isEmpty ? current : previous).mask(half(top: false))
+            // Moving: the old top half falls away, then the new bottom half lands.
+            face(previous.isEmpty ? current : previous)
+                .mask(half(top: true))
+                .rotation3DEffect(.degrees(topAngle), axis: (x: 1, y: 0, z: 0), anchor: .center, perspective: 0.45)
+                .opacity(topAngle <= -89 ? 0 : 1)
+            face(current)
+                .mask(half(top: false))
+                .rotation3DEffect(.degrees(bottomAngle), axis: (x: 1, y: 0, z: 0), anchor: .center, perspective: 0.45)
+                .opacity(bottomAngle >= 89 ? 0 : 1)
+            // The split and its hinge pins.
+            Rectangle().fill(.black.opacity(0.75)).frame(height: max(1, height * 0.018))
+            HStack {
+                Capsule().fill(.black.opacity(0.6)).frame(width: width * 0.05, height: height * 0.09)
+                Spacer()
+                Capsule().fill(.black.opacity(0.6)).frame(width: width * 0.05, height: height * 0.09)
+            }
+            .padding(.horizontal, -width * 0.01)
+        }
+        .frame(width: width, height: height)
+        .opacity(dimmed ? 0.55 : 1)
+        .shadow(color: .black.opacity(0.5), radius: width * 0.06, y: width * 0.04)
+        .onAppear {
+            current = character
+            previous = character
+        }
+        .onChange(of: character) { new in flip(to: new) }
+        .accessibilityHidden(true)
+    }
+
+    private func flip(to new: String) {
+        guard new != current else { return }
+        previous = current
+        current = new
+        guard !reduceMotion else {
+            previous = new
+            return
+        }
+        topAngle = 0
+        bottomAngle = 90
+        withAnimation(.easeIn(duration: 0.14)) { topAngle = -90 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            withAnimation(.easeOut(duration: 0.16)) { bottomAngle = 0 }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
+            if current == new { previous = new; topAngle = 0 }
+        }
+    }
+
+    /// Clips a card to its top or bottom half.
+    private func half(top: Bool) -> some View {
+        VStack(spacing: 0) {
+            Rectangle().opacity(top ? 1 : 0)
+            Rectangle().opacity(top ? 0 : 1)
+        }
+    }
+
+    private func face(_ text: String) -> some View {
+        RoundedRectangle(cornerRadius: width * 0.12, style: .continuous)
+            .fill(LinearGradient(colors: [.hex(0x34353A), .hex(0x232427), .hex(0x1B1C1F)],
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay {
+                Text(text)
+                    .font(.system(size: height * 0.74, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(Color.hex(0xEFEAD9))
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: width * 0.12, style: .continuous)
+                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.14), .clear],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            }
+    }
+}
+
+/// A row of flip cards for a time like "12:30". Digits get cards; colons
+/// are two small dots. Cards shrink so the row fits `maxWidth`.
+struct FlipText: View {
+    let text: String
+    var cardWidth: CGFloat = 40
+    var maxWidth: CGFloat? = nil
+    var dimmed = false
+
+    init(_ text: String, cardWidth: CGFloat = 40, maxWidth: CGFloat? = nil, dimmed: Bool = false) {
+        self.text = text
+        self.cardWidth = cardWidth
+        self.maxWidth = maxWidth
+        self.dimmed = dimmed
+    }
+
+    private var width: CGFloat {
+        let digits = CGFloat(text.filter(\.isNumber).count)
+        let colons = CGFloat(text.filter { $0 == ":" }.count)
+        let needed = digits * cardWidth * 1.08 + colons * cardWidth * 0.4
+        guard let maxWidth, needed > maxWidth, needed > 0 else { return cardWidth }
+        return cardWidth * maxWidth / needed
+    }
+
+    var body: some View {
+        let w = width
+        let characters = Array(text)
+        HStack(spacing: w * 0.08) {
+            ForEach(Array(characters.enumerated()), id: \.offset) { _, c in
+                if c == ":" {
+                    VStack(spacing: w * 0.32) {
+                        Circle().frame(width: w * 0.14, height: w * 0.14)
+                        Circle().frame(width: w * 0.14, height: w * 0.14)
+                    }
+                    .foregroundStyle(Color.hex(0xEFEAD9).opacity(dimmed ? 0.4 : 0.75))
+                    .frame(width: w * 0.24)
+                } else if c.isNumber {
+                    FlipCard(character: String(c), width: w, dimmed: dimmed)
+                }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(text)
+    }
+}
+
+/// How far along a Flip display is: a strip under the cards, shaped by the
+/// clock face (a bar, ticks, dots, a thick bar or a hairline).
+struct FlipProgress: View {
+    let face: ClockFace
+    let progress: Double
+    let width: CGFloat
+    let tint: Color
+
+    var body: some View {
+        switch face {
+        case .ticks, .dots:
+            let count = face == .ticks ? 30 : 20
+            let lit = Int((progress * Double(count)).rounded(.down))
+            HStack(spacing: 0) {
+                ForEach(0..<count, id: \.self) { index in
+                    Group {
+                        if face == .dots {
+                            Circle().frame(width: 6, height: 6)
+                        } else {
+                            Capsule().frame(width: 2.5, height: index % 5 == 0 ? 14 : 9)
+                        }
+                    }
+                    .foregroundStyle(index < lit ? tint : .white.opacity(0.18))
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .frame(width: width, height: 14)
+            .animation(.easeInOut(duration: 0.3), value: lit)
+        default:
+            let thickness: CGFloat = face == .bold ? 10 : (face == .elegant ? 2 : 5)
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.14))
+                Capsule().fill(tint)
+                    .frame(width: max(thickness, width * progress))
+                    .opacity(progress > 0 ? 1 : 0)
+            }
+            .frame(width: width, height: thickness)
+            .animation(.easeInOut(duration: 0.4), value: progress)
+        }
     }
 }

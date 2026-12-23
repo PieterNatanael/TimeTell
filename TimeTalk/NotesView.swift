@@ -19,6 +19,7 @@ struct NotesView: View {
     @State private var editingNote: Worry?
     @FocusState private var fieldFocused: Bool
     @CurrentTheme private var theme
+    @CurrentDisplayStyle private var displayStyle
 
     // MARK: - Formatters
     private let dateFormatter: DateFormatter = {
@@ -91,9 +92,7 @@ struct NotesView: View {
             }
 
             if !viewModel.doneNotes.isEmpty {
-                Text("Done · \(viewModel.doneNotes.count)")
-                    .font(.subheadline.bold())
-                    .foregroundColor(.white.opacity(0.85))
+                doneHeader
                     .padding(.top, viewModel.openNotes.isEmpty ? 0 : 12)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -113,7 +112,21 @@ struct NotesView: View {
         .scrollDismissesKeyboard(.immediately)
     }
 
-    /// A note is a strip of paper on the display.
+    @ViewBuilder
+    private var doneHeader: some View {
+        if displayStyle == .pixel {
+            PixelText("Done · \(viewModel.doneNotes.count)", pixel: 2, color: .white.opacity(0.85), alignment: .leading)
+        } else if displayStyle == .led {
+            LedText("Done · \(viewModel.doneNotes.count)", size: 13, color: theme.material.accent.opacity(0.85))
+        } else {
+            Text("Done · \(viewModel.doneNotes.count)")
+                .font(.subheadline.bold())
+                .foregroundColor(displayStyle.ink.opacity(0.85))
+        }
+    }
+
+    /// A note is a strip of paper on the display (a label strip on the
+    /// 8-bit one: square corners and typewriter letters).
     private func card(for note: Worry, _ m: DeviceMaterial) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Button {
@@ -133,6 +146,7 @@ struct NotesView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(note.text)
+                        .font(displayStyle == .pixel ? .system(.body, design: .monospaced) : .body)
                         .strikethrough(note.realized)
                         .foregroundColor(.black.opacity(note.realized ? 0.45 : 0.85))
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -158,15 +172,15 @@ struct NotesView: View {
         }
         .padding(14)
         .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(m.shutter.gradient)
+            RoundedRectangle(cornerRadius: displayStyle == .pixel ? 3 : 12, style: .continuous)
+                .fill(displayStyle == .paper ? Color.white.gradient : m.shutter.gradient)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: displayStyle == .pixel ? 3 : 12, style: .continuous)
                         .strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .clear],
                                                      startPoint: .top, endPoint: .bottom), lineWidth: 1)
                 }
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(m.shutter.shaded(0.4)).offset(y: 3))
+                .background(RoundedRectangle(cornerRadius: displayStyle == .pixel ? 3 : 12, style: .continuous)
+                    .fill(displayStyle == .paper ? Color.black.opacity(0.12) : m.shutter.shaded(0.4)).offset(y: 3))
         }
         .opacity(note.realized ? 0.72 : 1)
         .padding(.bottom, 3)
@@ -180,22 +194,45 @@ struct NotesView: View {
     /// The full message when there's room; just the title when the
     /// keyboard leaves only a sliver of display (iPhone SE).
     private var emptyState: some View {
-        ViewThatFits(in: .vertical) {
-            VStack(spacing: 12) {
-                Image(systemName: "note.text")
-                    .font(.system(size: 44))
-                    .foregroundColor(.white.opacity(0.85))
-                Text("No notes yet")
-                    .font(.title3.bold())
-                    .foregroundColor(.white)
-                Text("Write a goal, idea or reminder below.\nTap the circle when it's done.")
-                    .font(.subheadline)
-                    .multilineTextAlignment(.center)
-                    .foregroundColor(.white.opacity(0.8))
+        Group {
+            if displayStyle == .pixel {
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: 18) {
+                        PixelText("No notes yet", pixel: 4)
+                        PixelText("Write a goal, idea or\nreminder below.\nTap the circle when\nit's done.",
+                                  pixel: 2, color: .white.opacity(0.7))
+                    }
+                    PixelText("No notes yet", pixel: 3)
+                }
+            } else if displayStyle == .led {
+                let glow = theme.material.accent
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: 14) {
+                        LedText("No notes yet", size: 26, color: glow)
+                        LedText("Write a goal, idea or reminder below.\nTap the circle when it's done.",
+                                size: 13, color: glow.opacity(0.6))
+                    }
+                    LedText("No notes yet", size: 18, color: glow)
+                }
+            } else {
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: 12) {
+                        Image(systemName: "note.text")
+                            .font(.system(size: 44))
+                            .foregroundColor(displayStyle.ink.opacity(0.85))
+                        Text("No notes yet")
+                            .font(.title3.bold())
+                            .foregroundColor(displayStyle.ink)
+                        Text("Write a goal, idea or reminder below.\nTap the circle when it's done.")
+                            .font(.subheadline)
+                            .multilineTextAlignment(.center)
+                            .foregroundColor(displayStyle.ink.opacity(0.8))
+                    }
+                    Text("No notes yet")
+                        .font(.headline)
+                        .foregroundColor(displayStyle.ink.opacity(0.85))
+                }
             }
-            Text("No notes yet")
-                .font(.headline)
-                .foregroundColor(.white.opacity(0.85))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, 32)

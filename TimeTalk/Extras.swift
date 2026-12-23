@@ -61,6 +61,73 @@ struct CurrentClockFace: DynamicProperty {
     }
 }
 
+// MARK: - Display style
+
+/// How the screen in the middle of each tab is drawn.
+enum DisplayStyle: String, CaseIterable, Identifiable {
+    case paper, glass, pixel, led, flip
+
+    static let storageKey = "displayStyle"
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .glass: return "Glass"
+        case .pixel: return "8-bit"
+        case .led:   return "LED"
+        case .paper: return "Paper"
+        case .flip:  return "Flip"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .glass: return "Smooth and clear"
+        case .pixel: return "Pixel digits on a retro LCD"
+        case .led:   return "Glowing clock digits"
+        case .paper: return "Calm ink, easy in daylight"
+        case .flip:  return "Cards that flip each second"
+        }
+    }
+
+    /// Paper is free and the default; every other display is a Supporter extra.
+    var requiresSupporter: Bool { self != .paper }
+
+    /// Corner radius of the screen.
+    var screenRadius: CGFloat {
+        switch self {
+        case .glass: return 18
+        case .pixel: return 8
+        case .led:   return 14
+        case .paper: return 10
+        case .flip:  return 12
+        }
+    }
+
+    /// Color of text and marks on this screen: white on the dark ones,
+    /// ink on Paper.
+    var ink: Color { self == .paper ? .hex(0x24251F) : .white }
+
+    /// The theme's light as it shows on this screen. Paper prints it as a
+    /// darker ink so it stays readable on the light background.
+    func accent(_ color: Color) -> Color { self == .paper ? color.shaded(0.45) : color }
+}
+
+/// The display style to draw: the one chosen in Settings, or Paper when it
+/// is a Supporter extra and this person isn't a Supporter (anymore).
+@propertyWrapper
+struct CurrentDisplayStyle: DynamicProperty {
+    @AppStorage(DisplayStyle.storageKey) private var chosen: DisplayStyle = .paper
+    @AppStorage(SubscriptionManager.supporterDefaultsKey) private var isSupporter = false
+
+    init() {}
+
+    var wrappedValue: DisplayStyle {
+        chosen.requiresSupporter && !isSupporter ? .paper : chosen
+    }
+}
+
 /// The ring and the time in the middle of the TimeTell tab.
 /// `progress` (0…1) fills toward the next announcement.
 struct ClockFaceView: View {
@@ -73,20 +140,88 @@ struct ClockFaceView: View {
     var dimmed = false
     /// Color of the lit part of the ring.
     var tint: Color = .white
+    /// Which display it is drawn on.
+    var style: DisplayStyle = .glass
 
     var body: some View {
+        switch style {
+        case .glass: glassBody
+        case .pixel: pixelBody
+        case .led:   ledBody
+        case .paper: glassBody
+        case .flip:  flipBody
+        }
+    }
+
+    private var flipBody: some View {
+        VStack(spacing: size * 0.07) {
+            // The display is wider than the clock square, so the cards may use a bit more.
+            FlipText(time, cardWidth: size * 0.26, maxWidth: size * 1.12, dimmed: dimmed)
+            FlipProgress(face: face, progress: progress, width: size * 0.8, tint: tint == .white ? .white : tint)
+            if !caption.isEmpty {
+                Text(caption)
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(dimmed ? 0.8 : 0.55))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: size * 0.8)
+            }
+        }
+        .frame(width: size, height: size)
+        .animation(.easeInOut(duration: 0.2), value: dimmed)
+    }
+
+    /// Text and track color, and the lit part of the ring, on this screen.
+    private var ink: Color { style.ink }
+    private var lit: Color { tint == .white ? ink : style.accent(tint) }
+
+    private var ledBody: some View {
+        ZStack {
+            LedRing(face: face, progress: progress, size: size, tint: tint)
+            VStack(spacing: size * 0.05) {
+                SegmentText(time, digitHeight: size * 0.22, maxWidth: size * 0.64,
+                            color: tint.opacity(dimmed ? 0.45 : 1))
+                if !caption.isEmpty {
+                    LedText(caption, size: max(10, size * 0.045), color: tint.opacity(dimmed ? 0.8 : 0.6))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(maxWidth: size * 0.66)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .animation(.easeInOut(duration: 0.2), value: dimmed)
+    }
+
+    private var pixelBody: some View {
+        ZStack {
+            PixelRing(face: face, progress: progress, size: size, tint: tint)
+            VStack(spacing: size * 0.05) {
+                PixelText(time, pixel: 9, maxWidth: size * 0.6,
+                          color: .white.opacity(dimmed ? 0.5 : 1))
+                if !caption.isEmpty {
+                    PixelText(caption.pixelLines, pixel: 2, maxWidth: size * 0.62,
+                              color: .white.opacity(dimmed ? 0.8 : 0.55))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .animation(.easeInOut(duration: 0.2), value: dimmed)
+    }
+
+    private var glassBody: some View {
         ZStack {
             ring
             VStack(spacing: 8) {
                 Text(time)
                     .font(face.digitFont)
-                    .foregroundColor(.white.opacity(dimmed ? 0.5 : 1))
+                    .foregroundColor(ink.opacity(dimmed ? 0.5 : 1))
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .frame(maxWidth: size * 0.82)
                 Text(caption)
                     .font(.subheadline)
-                    .foregroundColor(.white.opacity(dimmed ? 0.8 : 0.5))
+                    .foregroundColor(ink.opacity(dimmed ? 0.8 : 0.55))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: size * 0.72)
@@ -108,13 +243,13 @@ struct ClockFaceView: View {
         case .ticks:
             marks(count: 60) { index, filled in
                 Capsule()
-                    .fill(filled ? tint.opacity(0.95) : Color.white.opacity(0.22))
+                    .fill(filled ? lit.opacity(0.95) : ink.opacity(0.22))
                     .frame(width: index % 5 == 0 ? 4 : 2.5, height: index % 5 == 0 ? 22 : 13)
             }
         case .dots:
             marks(count: 30) { _, filled in
                 Circle()
-                    .fill(filled ? tint.opacity(0.95) : Color.white.opacity(0.2))
+                    .fill(filled ? lit.opacity(0.95) : ink.opacity(0.2))
                     .frame(width: 11, height: 11)
             }
         }
@@ -123,11 +258,12 @@ struct ClockFaceView: View {
     private func arc(track: CGFloat, trackOpacity: Double, line: CGFloat) -> some View {
         ZStack {
             Circle()
-                .stroke(Color.white.opacity(trackOpacity), lineWidth: track)
+                .stroke(ink.opacity(style == .paper ? trackOpacity * 0.7 : trackOpacity), lineWidth: track)
             Circle()
                 .trim(from: 0, to: progress)
-                .stroke(tint.opacity(0.92), style: StrokeStyle(lineWidth: line, lineCap: .round))
-                .shadow(color: tint.opacity(tint == .white ? 0 : 0.6), radius: 6)
+                .stroke(lit.opacity(0.92), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                // A glow on the dark screens; ink doesn't glow.
+                .shadow(color: lit.opacity(tint == .white || style == .paper ? 0 : 0.6), radius: 6)
                 .rotationEffect(.degrees(-90))
                 .animation(.easeInOut(duration: 0.4), value: progress)
         }
@@ -316,6 +452,7 @@ struct ClockFacePickerView: View {
     @AppStorage(ClockFace.storageKey) private var chosen: ClockFace = .classic
     @CurrentClockFace private var face
     @CurrentTheme private var theme
+    @CurrentDisplayStyle private var displayStyle
     @State private var showSupport = false
 
     var body: some View {
@@ -333,10 +470,18 @@ struct ClockFacePickerView: View {
                         } label: {
                             VStack(spacing: 8) {
                                 ClockFaceView(face: option, progress: 0.6, time: "12:30",
-                                              caption: "", size: 280)
+                                              caption: "", size: 280,
+                                              tint: displayStyle == .glass ? .white : theme.material.accent,
+                                              style: displayStyle)
                                     .scaleEffect(0.46)   // ring strokes reach past 280 pt
                                     .frame(width: 150, height: 150)
-                                    .background(theme.backgroundGradient)
+                                    .background {
+                                        if displayStyle == .glass {
+                                            theme.backgroundGradient
+                                        } else {
+                                            DisplayScreenBackground(style: displayStyle, material: theme.material)
+                                        }
+                                    }
                                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -612,6 +757,77 @@ struct ChimeSoundPickerView: View {
 }
 
 /// Small lock in the corner of a locked preview.
+/// Every display style, each shown as a small working display.
+struct DisplayStylePickerView: View {
+    @EnvironmentObject var subscriptionManager: SubscriptionManager
+    @AppStorage(DisplayStyle.storageKey) private var chosen: DisplayStyle = .paper
+    @CurrentDisplayStyle private var current
+    @CurrentClockFace private var face
+    @CurrentTheme private var theme
+    @State private var showSupport = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("How the screen in the middle of each tab looks. Paper is free; every other style is a Supporter extra.")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 18) {
+                    ForEach(DisplayStyle.allCases) { option in
+                        let locked = option.requiresSupporter && !subscriptionManager.isSupporter
+                        Button {
+                            if locked { showSupport = true } else { chosen = option }
+                        } label: {
+                            VStack(spacing: 8) {
+                                preview(option)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                            .stroke(current == option ? theme.highlight : Color.clear, lineWidth: 3)
+                                            .padding(-4)
+                                    )
+                                    .overlay(alignment: .topTrailing) { if locked { LockBadge() } }
+                                Text(option.name)
+                                    .font(.subheadline.bold())
+                                    .foregroundColor(.primary)
+                                Text(locked ? "Supporter extra" : option.subtitle)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(option.name) display, \(locked ? "Supporter extra" : option.subtitle)")
+                        .accessibilityAddTraits(current == option ? .isSelected : [])
+                    }
+                }
+            }
+            .padding()
+        }
+        .background(Color(UIColor.systemGroupedBackground))
+        .navigationTitle("Display")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showSupport) {
+            SupportView().environmentObject(subscriptionManager)
+        }
+    }
+
+    /// The display as it looks on the TimeTell tab, scaled down.
+    private func preview(_ option: DisplayStyle) -> some View {
+        let m = theme.material
+        return ClockFaceView(face: face, progress: 0.6, time: "12:30", caption: "speaks every 30s",
+                             size: 280, tint: m.accent, style: option)
+            .scaleEffect(0.5)
+            .frame(width: 156, height: 176)
+            .background { DisplayScreenBackground(style: option, material: m) }
+            .clipShape(RoundedRectangle(cornerRadius: option.screenRadius * 0.75, style: .continuous))
+            .padding(5)
+            .background(m.body.gradient, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
 private struct LockBadge: View {
     var body: some View {
         Image(systemName: "lock.fill")

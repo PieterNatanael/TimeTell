@@ -14,6 +14,7 @@ struct ContentView: View {
     @EnvironmentObject var subscriptionManager: SubscriptionManager
     @CurrentTheme private var theme
     @CurrentClockFace private var clockFace
+    @CurrentDisplayStyle private var displayStyle
 
     @AppStorage(SpeechSpeed.storageKey) private var speechSpeed: SpeechSpeed = .normal
     @AppStorage(AutoStop.storageKey) private var autoStop: AutoStop = AutoStop.defaultChoice
@@ -149,7 +150,7 @@ struct ContentView: View {
     private func stateLight(_ m: DeviceMaterial) -> Color {
         if timerManager.isPaused { return .hex(0xF2A93B) }
         if timerManager.isTimerRunning { return m.accent }
-        return .white.opacity(0.3)
+        return displayStyle.ink.opacity(0.3)
     }
 
     /// Tap the clock to pause or resume.
@@ -161,7 +162,8 @@ struct ContentView: View {
             caption: caption,
             size: max(size, 150),
             dimmed: timerManager.isPaused,
-            tint: tint
+            tint: tint,
+            style: displayStyle
         )
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityTime)
