@@ -35,14 +35,14 @@ struct NotesView: View {
     var body: some View {
         let m = theme.material
         DeviceScreen { _ in
-            ScreenHeader(title: "Notes")
+            ScreenHeader(title: String(localized: "Notes"))
 
             VStack(spacing: 0) {
                 HStack {
-                    DisplayPill(text: "\(viewModel.openNotes.count) open", light: viewModel.openNotes.isEmpty ? nil : m.accent)
+                    DisplayPill(text: String(localized: "\(viewModel.openNotes.count) open"), light: viewModel.openNotes.isEmpty ? nil : .on)
                     Spacer()
                     if !viewModel.doneNotes.isEmpty {
-                        DisplayPill(text: "\(viewModel.doneNotes.count) done")
+                        DisplayPill(text: String(localized: "\(viewModel.doneNotes.count) done"))
                     }
                 }
                 .padding(10)
@@ -115,9 +115,9 @@ struct NotesView: View {
     @ViewBuilder
     private var doneHeader: some View {
         if displayStyle == .pixel {
-            PixelText("Done · \(viewModel.doneNotes.count)", pixel: 2, color: .white.opacity(0.85), alignment: .leading)
+            PixelText(String(localized: "Done · \(viewModel.doneNotes.count)"), pixel: 2, color: .white.opacity(0.85), alignment: .leading)
         } else if displayStyle == .led {
-            LedText("Done · \(viewModel.doneNotes.count)", size: 13, color: theme.material.accent.opacity(0.85))
+            LedText(String(localized: "Done · \(viewModel.doneNotes.count)"), size: 13, color: .white.opacity(0.85))
         } else {
             Text("Done · \(viewModel.doneNotes.count)")
                 .font(.subheadline.bold())
@@ -134,7 +134,7 @@ struct NotesView: View {
             } label: {
                 Image(systemName: note.realized ? "checkmark.circle.fill" : "circle")
                     .font(.title2)
-                    .foregroundColor(note.realized ? m.key : .black.opacity(0.4))
+                    .foregroundColor(.black.opacity(note.realized ? 0.8 : 0.4))
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Done")
@@ -173,14 +173,14 @@ struct NotesView: View {
         .padding(14)
         .background {
             RoundedRectangle(cornerRadius: displayStyle == .pixel ? 3 : 12, style: .continuous)
-                .fill(displayStyle == .paper ? Color.white.gradient : m.shutter.gradient)
+                .fill(displayStyle == .paper ? Color.white.gradient : Color.hex(0xECECEA).gradient)
                 .overlay {
                     RoundedRectangle(cornerRadius: displayStyle == .pixel ? 3 : 12, style: .continuous)
                         .strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .clear],
                                                      startPoint: .top, endPoint: .bottom), lineWidth: 1)
                 }
                 .background(RoundedRectangle(cornerRadius: displayStyle == .pixel ? 3 : 12, style: .continuous)
-                    .fill(displayStyle == .paper ? Color.black.opacity(0.12) : m.shutter.shaded(0.4)).offset(y: 3))
+                    .fill(displayStyle == .paper ? Color.black.opacity(0.12) : Color.hex(0x8C8C8A)).offset(y: 3))
         }
         .opacity(note.realized ? 0.72 : 1)
         .padding(.bottom, 3)
@@ -198,21 +198,21 @@ struct NotesView: View {
             if displayStyle == .pixel {
                 ViewThatFits(in: .vertical) {
                     VStack(spacing: 18) {
-                        PixelText("No notes yet", pixel: 4)
-                        PixelText("Write a goal, idea or\nreminder below.\nTap the circle when\nit's done.",
+                        PixelText(String(localized: "No notes yet"), pixel: 4)
+                        PixelText(String(localized: "Write a goal, idea or\nreminder below.\nTap the circle when\nit's done."),
                                   pixel: 2, color: .white.opacity(0.7))
                     }
-                    PixelText("No notes yet", pixel: 3)
+                    PixelText(String(localized: "No notes yet"), pixel: 3)
                 }
             } else if displayStyle == .led {
-                let glow = theme.material.accent
+                let glow = Color.white
                 ViewThatFits(in: .vertical) {
                     VStack(spacing: 14) {
-                        LedText("No notes yet", size: 26, color: glow)
-                        LedText("Write a goal, idea or reminder below.\nTap the circle when it's done.",
+                        LedText(String(localized: "No notes yet"), size: 26, color: glow)
+                        LedText(String(localized: "Write a goal, idea or reminder below.\nTap the circle when it's done."),
                                 size: 13, color: glow.opacity(0.6))
                     }
-                    LedText("No notes yet", size: 18, color: glow)
+                    LedText(String(localized: "No notes yet"), size: 18, color: glow)
                 }
             } else {
                 ViewThatFits(in: .vertical) {

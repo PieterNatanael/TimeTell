@@ -38,12 +38,11 @@ struct DeviceMaterial {
     let body: Color      // the shell
     let well: Color      // recessed pockets
     let button: Color    // round caps
-    let accent: Color    // switch "on", the progress ring, lights
+    let accent: Color    // switch "on" and lights on the body (never on the screen)
     let shutter: Color   // the big Start button
     let wheel: Color     // thumb wheels
     let glyph: Color     // icons and text on caps and the body
     let key: Color       // small square keys
-    let display: Color   // the screen glass
 }
 
 extension AppTheme {
@@ -52,23 +51,23 @@ extension AppTheme {
         case .ocean:
             return .init(body: .hex(0x1F4E7A), well: .hex(0x143A5E), button: .hex(0x1A4469),
                          accent: .hex(0x38A8FF), shutter: .hex(0xF2E9D3), wheel: .hex(0xC58B52),
-                         glyph: .hex(0xF1EFE8), key: .hex(0x0F2236), display: .hex(0x0A1826))
+                         glyph: .hex(0xF1EFE8), key: .hex(0x0F2236))
         case .sunset:
             return .init(body: .hex(0xB5552F), well: .hex(0x8A3D1E), button: .hex(0x9A4826),
                          accent: .hex(0xFFD27A), shutter: .hex(0xF1D7A4), wheel: .hex(0x6E5338),
-                         glyph: .hex(0xFFF6EA), key: .hex(0x3A1C0F), display: .hex(0x2A1209))
+                         glyph: .hex(0xFFF6EA), key: .hex(0x3A1C0F))
         case .forest:
             return .init(body: .hex(0x3E5A2B), well: .hex(0x2B4120), button: .hex(0x2F4A23),
                          accent: .hex(0xE0642A), shutter: .hex(0xE6C56A), wheel: .hex(0x9A7350),
-                         glyph: .hex(0xF4F1E6), key: .hex(0x1D1F1C), display: .hex(0x142010))
+                         glyph: .hex(0xF4F1E6), key: .hex(0x1D1F1C))
         case .lavender:
             return .init(body: .hex(0x5A4682), well: .hex(0x3F3061), button: .hex(0x4D3B72),
                          accent: .hex(0xF3C04A), shutter: .hex(0xEDE4FA), wheel: .hex(0xA98A6A),
-                         glyph: .hex(0xF5F0FF), key: .hex(0x241A38), display: .hex(0x170F26))
+                         glyph: .hex(0xF5F0FF), key: .hex(0x241A38))
         case .midnight:
             return .init(body: .hex(0x26282B), well: .hex(0x17181B), button: .hex(0x1F2124),
                          accent: .hex(0x4DA3FF), shutter: .hex(0xE8ECF2), wheel: .hex(0x5A6F8A),
-                         glyph: .hex(0xF0F0F0), key: .hex(0x0E0F10), display: .hex(0x08090A))
+                         glyph: .hex(0xF0F0F0), key: .hex(0x0E0F10))
         }
     }
 
@@ -234,7 +233,8 @@ extension View {
         modifier(TactileWell(shape: Capsule(), color: color))
     }
 
-    /// The device's screen: dark glass with a soft glow, set in a well.
+    /// The device's screen, set in a well. The screen itself has no color:
+    /// the theme only colors the body around it.
     func deviceDisplay(_ material: DeviceMaterial) -> some View {
         modifier(DeviceDisplay(material: material))
     }
@@ -250,7 +250,7 @@ private struct DeviceDisplay: ViewModifier {
         let radius = style.screenRadius
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background { DisplayScreenBackground(style: style, material: material) }
+            .background { DisplayScreenBackground(style: style) }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -288,10 +288,26 @@ struct EngravedText: View {
 
 /// Small readout in a corner of the display.
 struct DisplayPill: View {
+    /// The little status light. The screen has no color, so the states
+    /// differ in shape: a faint dot, a bright dot, a hollow ring.
+    enum Light { case idle, on, paused }
+
     let text: String
-    var light: Color? = nil
+    var light: Light? = nil
     @CurrentDisplayStyle private var style
-    @CurrentTheme private var theme
+
+    private func lamp(_ light: Light, size: CGFloat, square: Bool = false) -> some View {
+        let ink = style.ink
+        let shape = RoundedRectangle(cornerRadius: square ? 0 : size / 2)
+        return ZStack {
+            switch light {
+            case .idle:   shape.fill(ink.opacity(0.3))
+            case .on:     shape.fill(ink).shadow(color: ink.opacity(style == .paper ? 0 : 0.8), radius: 3)
+            case .paused: shape.strokeBorder(ink.opacity(0.9), lineWidth: 1.5)
+            }
+        }
+        .frame(width: size, height: size)
+    }
 
     var body: some View {
         switch style {
@@ -305,29 +321,21 @@ struct DisplayPill: View {
     /// A status readout like on a stereo: a small round LED and narrow capitals.
     private var ledBody: some View {
         HStack(spacing: 6) {
-            if let light {
-                Circle().fill(light)
-                    .frame(width: 6, height: 6)
-                    .shadow(color: light, radius: 3)
-            }
-            LedText(text, size: 12, color: theme.material.accent.opacity(0.85))
+            if let light { lamp(light, size: 6) }
+            LedText(text, size: 12, color: style.ink.opacity(0.85))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(theme.material.accent.opacity(0.07), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .background(style.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(text)
     }
 
     private var glassBody: some View {
         HStack(spacing: 6) {
-            if let light {
-                Circle().fill(light)
-                    .frame(width: 7, height: 7)
-                    .shadow(color: light.opacity(0.9), radius: 3)
-            }
+            if let light { lamp(light, size: 7) }
             Text(text)
                 .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                 .lineLimit(1)
@@ -342,11 +350,7 @@ struct DisplayPill: View {
     /// A boxed readout in the pixel font; a smaller font when space is short.
     private var pixelBody: some View {
         HStack(spacing: 6) {
-            if let light {
-                Rectangle().fill(light)
-                    .frame(width: 6, height: 6)
-                    .shadow(color: light.opacity(0.9), radius: 3)
-            }
+            if let light { lamp(light, size: 7, square: true) }
             ViewThatFits(in: .horizontal) {
                 // One size for every box, so a row of them lines up.
                 PixelText(text, pixel: 1.5, color: .white.opacity(0.88))
@@ -372,7 +376,7 @@ struct ThumbWheel: View {
     var axis: Axis = .horizontal
     var color: Color
     var pointsPerUnit: CGFloat = 600           // finger travel for the full range
-    var accessibilityLabel: String = "Wheel"
+    var accessibilityLabel: String = String(localized: "Wheel")
     var accessibilityValue: String = ""
     /// What one VoiceOver swipe moves.
     var accessibilityStep: Double = 0.05
@@ -520,7 +524,7 @@ struct RockerSwitch: View {
     @Binding var isOn: Bool
     var symbol = "bolt.fill"
     let material: DeviceMaterial
-    var accessibilityLabel = "Switch"
+    var accessibilityLabel = String(localized: "Switch")
 
     @Environment(\.isEnabled) private var isEnabled
     @State private var dragOffset: CGFloat = 0
@@ -592,7 +596,7 @@ struct SlideSelector: View {
     let material: DeviceMaterial
     var height: CGFloat = 44
     var fontSize: CGFloat = 14
-    var accessibilityLabel = "Choice"
+    var accessibilityLabel = String(localized: "Choice")
 
     @Environment(\.isEnabled) private var isEnabled
 
@@ -700,6 +704,10 @@ enum PixelFont {
         "X": ["#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"],
         "Y": ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
         "Z": ["#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"],
+        "Ä": [".#.#.", ".....", ".###.", "#...#", "#####", "#...#", "#...#"],
+        "Ö": [".#.#.", ".....", ".###.", "#...#", "#...#", "#...#", ".###."],
+        "Ü": [".#.#.", ".....", "#...#", "#...#", "#...#", "#...#", ".###."],
+        "Ñ": [".##.#", "#.##.", ".....", "#...#", "##..#", "#.#.#", "#..##"],
         " ": ["...", "...", "...", "...", "...", "...", "..."],
         ":": ["..", "##", "##", "..", "##", "##", ".."],
         ".": ["..", "..", "..", "..", "..", "##", "##"],
@@ -718,12 +726,22 @@ enum PixelFont {
         "∞": [".......", ".......", ".##.##.", "#..#..#", ".##.##.", ".......", "......."],
     ]
 
+    /// The font's letter for a character: itself, its capital, or the plain
+    /// letter under an accent (É as E), as old LCDs showed it. Nil when the
+    /// font has none, as for Japanese, Korean and Chinese.
+    static func known(_ c: Character) -> [String]? {
+        if let g = table[c] { return g }
+        if c == "×" { return table["X"] }
+        if c == "’" { return table["'"] }
+        let upper = String(c).uppercased()
+        if upper.count == 1, let g = table[Character(upper)] { return g }
+        let plain = upper.folding(options: .diacriticInsensitive, locale: nil)
+        return plain.count == 1 ? table[Character(plain)] : nil
+    }
+
     /// The glyph for a character; anything the font lacks shows as "?".
     static func glyph(_ c: Character) -> [String] {
-        if let g = table[c] { return g }
-        if let g = table[Character(String(c).uppercased())] { return g }
-        if c == "×" { return table["X"]! }
-        return table["?"]!
+        known(c) ?? table["?"]!
     }
 
     /// Width in squares of one line, with one blank square between glyphs.
@@ -751,7 +769,11 @@ struct PixelText: View {
         self.alignment = alignment
     }
 
-    private var lines: [Substring] { text.split(separator: "\n", omittingEmptySubsequences: false) }
+    private var lines: [Substring] { text.uppercased().split(separator: "\n", omittingEmptySubsequences: false) }
+
+    private var canDraw: Bool {
+        text.uppercased().allSatisfy { $0 == "\n" || PixelFont.known($0) != nil }
+    }
 
     /// Square size actually used: snapped to half points so edges stay crisp.
     private var square: CGFloat {
@@ -762,6 +784,23 @@ struct PixelText: View {
     }
 
     var body: some View {
+        if canDraw { drawn } else { typed }
+    }
+
+    /// The same readout in a system font, about as tall, with the same glow.
+    private var typed: some View {
+        Text(text)
+            .font(.system(size: max(10, pixel * 7), weight: .heavy, design: .monospaced))
+            .foregroundStyle(color)
+            .multilineTextAlignment(alignment == .leading ? .leading : alignment == .trailing ? .trailing : .center)
+            .lineLimit(text.split(separator: "\n").count)
+            .minimumScaleFactor(0.5)
+            .frame(maxWidth: maxWidth)
+            .shadow(color: color.opacity(0.45), radius: max(1.5, pixel * 0.6))
+            .accessibilityLabel(text.replacingOccurrences(of: "\n", with: " "))
+    }
+
+    private var drawn: some View {
         let p = square
         let lines = self.lines
         let widths = lines.map { CGFloat(PixelFont.columns($0)) * p }
@@ -771,7 +810,7 @@ struct PixelText: View {
         // A hairline between squares, like the dots of an old LCD.
         let inset = p >= 3 ? p * 0.12 : 0
 
-        Canvas { context, _ in
+        return Canvas { context, _ in
             var path = Path()
             for (index, line) in lines.enumerated() {
                 var x: CGFloat
@@ -810,16 +849,14 @@ extension String {
     }
 }
 
-/// The 8-bit screen: dark glass in the theme's light, with a grid of LCD
-/// dots and faint scan lines.
+/// The 8-bit screen: charcoal glass, a little lighter in the middle like
+/// a backlight, with a grid of LCD dots.
 struct PixelScreenBackground: View {
-    let material: DeviceMaterial
-
     var body: some View {
         ZStack {
-            material.accent.shaded(0.9)
-            RadialGradient(colors: [material.accent.opacity(0.16), .clear],
-                           center: .center, startRadius: 10, endRadius: 300)
+            Color.hex(0x111213)
+            RadialGradient(colors: [.white.opacity(0.09), .clear],
+                           center: .center, startRadius: 10, endRadius: 320)
             Canvas { context, size in
                 let step: CGFloat = 3
                 var grid = Path()
@@ -844,7 +881,7 @@ struct PixelRing: View {
     let face: ClockFace
     let progress: Double
     let size: CGFloat
-    let tint: Color
+    var tint: Color = .white
 
     var body: some View {
         let cells = 33
@@ -900,41 +937,47 @@ struct PixelRing: View {
 // MARK: - LED display
 
 /// Shared background for every display style, so Settings previews match.
+/// None of them takes a color from the theme: the screen is black, white
+/// and grey on every device body.
 struct DisplayScreenBackground: View {
     let style: DisplayStyle
-    let material: DeviceMaterial
 
     var body: some View {
         switch style {
-        case .glass:
-            ZStack {
-                material.display
-                RadialGradient(colors: [material.accent.opacity(0.10), .clear],
-                               center: .center, startRadius: 10, endRadius: 260)
-                LinearGradient(colors: [.white.opacity(0.07), .clear, .clear],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-            }
-        case .pixel:
-            PixelScreenBackground(material: material)
-        case .led:
-            LedScreenBackground(material: material)
-        case .paper:
-            PaperScreenBackground(material: material)
-        case .flip:
-            FlipScreenBackground(material: material)
+        case .glass: GlassScreenBackground()
+        case .pixel: PixelScreenBackground()
+        case .led:   LedScreenBackground()
+        case .paper: PaperScreenBackground()
+        case .flip:  FlipScreenBackground()
         }
     }
 }
 
-/// Smoked glass over the LEDs: almost black, a faint wash of the theme's
-/// light, and a soft reflection across the top.
-struct LedScreenBackground: View {
-    let material: DeviceMaterial
-
+/// Black glass: a touch of light in the middle, a soft reflection falling
+/// from the top-left corner, darker toward the bottom edge.
+struct GlassScreenBackground: View {
     var body: some View {
         ZStack {
-            material.accent.shaded(0.94)
-            RadialGradient(colors: [material.accent.opacity(0.09), .clear],
+            Color.hex(0x0B0C0E)
+            RadialGradient(colors: [.white.opacity(0.06), .clear],
+                           center: .center, startRadius: 10, endRadius: 280)
+            LinearGradient(stops: [.init(color: .white.opacity(0.09), location: 0),
+                                   .init(color: .white.opacity(0.02), location: 0.28),
+                                   .init(color: .clear, location: 0.5)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [.clear, .black.opacity(0.3)], startPoint: .center, endPoint: .bottom)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Smoked glass over the LEDs: almost black, a faint spill of their
+/// light, and a soft reflection across the top.
+struct LedScreenBackground: View {
+    var body: some View {
+        ZStack {
+            Color.hex(0x070708)
+            RadialGradient(colors: [.white.opacity(0.055), .clear],
                            center: .center, startRadius: 20, endRadius: 280)
             LinearGradient(stops: [.init(color: .white.opacity(0.08), location: 0),
                                    .init(color: .white.opacity(0.025), location: 0.3),
@@ -953,9 +996,9 @@ struct SegmentText: View {
     let text: String
     var digitHeight: CGFloat = 60
     var maxWidth: CGFloat? = nil
-    var color: Color = .red
+    var color: Color = .white
 
-    init(_ text: String, digitHeight: CGFloat = 60, maxWidth: CGFloat? = nil, color: Color = .red) {
+    init(_ text: String, digitHeight: CGFloat = 60, maxWidth: CGFloat? = nil, color: Color = .white) {
         self.text = text
         self.digitHeight = digitHeight
         self.maxWidth = maxWidth
@@ -1067,13 +1110,13 @@ struct SegmentText: View {
                 }
                 x += w + (index < glyphs.count - 1 ? h * 0.13 : 0)
             }
-            context.fill(ghost, with: .color(color.opacity(0.08)))
+            context.fill(ghost, with: .color(color.opacity(0.07)))
             context.fill(lit, with: .color(color))
         }
         .frame(width: totalWidth(h: h), height: h)
         // LED bloom: a tight glow and a wide one.
-        .shadow(color: color.opacity(0.75), radius: max(2, h * 0.05))
-        .shadow(color: color.opacity(0.35), radius: max(4, h * 0.16))
+        .shadow(color: color.opacity(0.55), radius: max(2, h * 0.04))
+        .shadow(color: color.opacity(0.22), radius: max(4, h * 0.16))
         .accessibilityElement()
         .accessibilityLabel(text)
     }
@@ -1083,9 +1126,9 @@ struct SegmentText: View {
 struct LedText: View {
     let text: String
     var size: CGFloat = 13
-    var color: Color
+    var color: Color = .white
 
-    init(_ text: String, size: CGFloat = 13, color: Color) {
+    init(_ text: String, size: CGFloat = 13, color: Color = .white) {
         self.text = text
         self.size = size
         self.color = color
@@ -1096,7 +1139,7 @@ struct LedText: View {
             .font(.system(size: size, weight: .semibold).width(.condensed))
             .tracking(size * 0.1)
             .foregroundStyle(color)
-            .shadow(color: color.opacity(0.6), radius: size * 0.3)
+            .shadow(color: color.opacity(0.4), radius: size * 0.3)
             .multilineTextAlignment(.center)
     }
 }
@@ -1108,7 +1151,7 @@ struct LedRing: View {
     let face: ClockFace
     let progress: Double
     let size: CGFloat
-    let tint: Color
+    var tint: Color = .white
 
     var body: some View {
         let count: Int
@@ -1142,8 +1185,8 @@ struct LedRing: View {
             context.fill(lit, with: .color(tint))
         }
         .frame(width: size, height: size)
-        .shadow(color: tint.opacity(0.7), radius: 3)
-        .shadow(color: tint.opacity(0.3), radius: 9)
+        .shadow(color: tint.opacity(0.5), radius: 3)
+        .shadow(color: tint.opacity(0.2), radius: 9)
         .animation(.easeInOut(duration: 0.3), value: litCount)
     }
 }
@@ -1153,12 +1196,9 @@ struct LedRing: View {
 /// A matte e-ink screen: warm light grey with a faint grain and the
 /// shadow of the bezel along the top.
 struct PaperScreenBackground: View {
-    let material: DeviceMaterial
-
     var body: some View {
         ZStack {
-            Color.hex(0xE7E4DB)
-            material.accent.opacity(0.035)
+            Color.hex(0xE6E5E1)
             Canvas { context, size in
                 // Fixed "random" grain, so it never shimmers between frames.
                 var seed: UInt64 = 0x9E3779B97F4A7C15
@@ -1186,12 +1226,9 @@ struct PaperScreenBackground: View {
 
 /// The housing behind split-flap cards: matte black plastic.
 struct FlipScreenBackground: View {
-    let material: DeviceMaterial
-
     var body: some View {
         ZStack {
-            LinearGradient(colors: [.hex(0x1D1E21), .hex(0x111214)], startPoint: .top, endPoint: .bottom)
-            material.accent.opacity(0.03)
+            LinearGradient(colors: [.hex(0x1D1D1F), .hex(0x111112)], startPoint: .top, endPoint: .bottom)
             LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.08))
         }
         .allowsHitTesting(false)
@@ -1276,12 +1313,12 @@ struct FlipCard: View {
 
     private func face(_ text: String) -> some View {
         RoundedRectangle(cornerRadius: width * 0.12, style: .continuous)
-            .fill(LinearGradient(colors: [.hex(0x34353A), .hex(0x232427), .hex(0x1B1C1F)],
+            .fill(LinearGradient(colors: [.hex(0x363638), .hex(0x242426), .hex(0x1B1B1D)],
                                  startPoint: .top, endPoint: .bottom))
             .overlay {
                 Text(text)
                     .font(.system(size: height * 0.74, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(Color.hex(0xEFEAD9))
+                    .foregroundStyle(Color.hex(0xF0F0EE))
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
             }
@@ -1326,7 +1363,7 @@ struct FlipText: View {
                         Circle().frame(width: w * 0.14, height: w * 0.14)
                         Circle().frame(width: w * 0.14, height: w * 0.14)
                     }
-                    .foregroundStyle(Color.hex(0xEFEAD9).opacity(dimmed ? 0.4 : 0.75))
+                    .foregroundStyle(Color.hex(0xF0F0EE).opacity(dimmed ? 0.4 : 0.75))
                     .frame(width: w * 0.24)
                 } else if c.isNumber {
                     FlipCard(character: String(c), width: w, dimmed: dimmed)
@@ -1344,7 +1381,7 @@ struct FlipProgress: View {
     let face: ClockFace
     let progress: Double
     let width: CGFloat
-    let tint: Color
+    var tint: Color = .hex(0xF0F0EE)
 
     var body: some View {
         switch face {

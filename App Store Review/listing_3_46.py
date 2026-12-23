@@ -45,7 +45,9 @@ The yearly subscription renews automatically unless you cancel at least 24 hours
 
 Privacy Policy: https://gogoodmood.com/apps/en/timetell/privacy/
 Terms of Use: https://gogoodmood.com/apps/en/timetell/terms/"""
-WHATS_NEW = """• Chime: a new Work & Rest mode for workouts and focus blocks.
+WHATS_NEW = """• Time Tell now also speaks and shows Indonesian, Spanish, German, French, Italian, Dutch, Portuguese, Japanese, Korean and Chinese.
+• New screen styles for the display. Paper is free; the others are Supporter extras.
+• Chime: a new Work & Rest mode for workouts and focus blocks.
 • Sessions now stop by themselves after 2 hours, so a forgotten timer doesn't run all night. You can change this in Settings.
 • The screen stays on during a session. You can turn this off in Settings.
 • Small fixes and improvements."""

@@ -113,7 +113,7 @@ struct IntervalTimerView: View {
     var body: some View {
         let m = theme.material
         DeviceScreen { compact in
-            ScreenHeader(title: "Chime")
+            ScreenHeader(title: String(localized: "Chime"))
             topRow(m, compact: compact).frame(height: compact ? 96 : 112)
             display(m)
             bottomRow(m, compact: compact).frame(height: compact ? 110 : 132)
@@ -171,11 +171,11 @@ struct IntervalTimerView: View {
             .accessibilityHint(workRest ? "Steps through work and rest presets" : "Steps through interval presets")
 
             VStack(spacing: 8) {
-                EngravedText("Rounds", size: 10, on: m.well)
+                EngravedText(String(localized: "Rounds"), size: 10, on: m.well)
                 ThumbWheel(value: $roundsWheel, axis: .horizontal, color: m.wheel,
                            pointsPerUnit: CGFloat(Self.maxRounds) * 9,
-                           accessibilityLabel: "Rounds",
-                           accessibilityValue: rounds == 0 ? "No limit" : "\(rounds)",
+                           accessibilityLabel: String(localized: "Rounds"),
+                           accessibilityValue: rounds == 0 ? String(localized: "No limit") : "\(rounds)",
                            accessibilityStep: 1 / Double(Self.maxRounds))
             }
             .padding(.horizontal, 12)
@@ -183,7 +183,7 @@ struct IntervalTimerView: View {
             .tactileWell(m.well)
 
             RockerSwitch(isOn: $workRest, symbol: "figure.run", material: m,
-                         accessibilityLabel: "Work and rest")
+                         accessibilityLabel: String(localized: "Work and rest"))
                 .padding(6)
                 .tactileWell(m.well, radius: 36)
                 .frame(width: compact ? 62 : 72)
@@ -219,9 +219,9 @@ struct IntervalTimerView: View {
         }
         .overlay(alignment: .top) {
             HStack {
-                DisplayPill(text: stateText, light: stateLight(m))
+                DisplayPill(text: stateText, light: stateLight)
                 Spacer()
-                DisplayPill(text: rounds == 0 ? "∞ rounds" : "\(rounds) round\(rounds == 1 ? "" : "s")")
+                DisplayPill(text: rounds == 0 ? String(localized: "∞ rounds") : String(localized: "\(rounds) rounds"))
             }
             .padding(10)
         }
@@ -232,10 +232,10 @@ struct IntervalTimerView: View {
                 if showTipLine && !isActive {
                     TipLine { showSupport = true }
                 } else if let summary, !isActive {
-                    DisplayPill(text: summary.text, light: m.accent)
+                    DisplayPill(text: summary.text, light: .on)
                         .transition(.opacity)
                 } else {
-                    DisplayPill(text: isActive ? (manager.isPaused ? "Paused · tap to resume" : runningDetail)
+                    DisplayPill(text: isActive ? (manager.isPaused ? String(localized: "Paused · tap to resume") : runningDetail)
                                                : roundsDetail)
                 }
             }
@@ -245,15 +245,14 @@ struct IntervalTimerView: View {
     }
 
     private var stateText: String {
-        if manager.isPaused { return "Paused" }
-        if manager.isRunning { return manager.isResting ? "Rest" : (manager.plan.isWorkRest ? "Work" : "Chiming") }
-        return workRest ? "Work & Rest" : "Interval"
+        if manager.isPaused { return String(localized: "Paused") }
+        if manager.isRunning { return manager.isResting ? String(localized: "Rest") : (manager.plan.isWorkRest ? String(localized: "Work") : String(localized: "Chiming")) }
+        return workRest ? String(localized: "Work & Rest") : String(localized: "Interval")
     }
 
-    private func stateLight(_ m: DeviceMaterial) -> Color {
-        if manager.isPaused { return .hex(0xF2A93B) }
-        if manager.isRunning { return manager.isResting ? .hex(0x6FD3A0) : m.accent }
-        return displayStyle.ink.opacity(0.3)
+    private var stateLight: DisplayPill.Light {
+        if manager.isPaused { return .paused }
+        return manager.isRunning ? .on : .idle
     }
 
     /// Before a session: the length the wheel sets, big.
@@ -261,14 +260,14 @@ struct IntervalTimerView: View {
         VStack(spacing: 10) {
             if workRest {
                 HStack(spacing: 12) {
-                    partReadout("Work", workSeconds, selected: !editingRest, m) { editingRest = false }
-                    partReadout("Rest", restSeconds, selected: editingRest, m) { editingRest = true }
+                    partReadout(String(localized: "Work"), workSeconds, selected: !editingRest, m) { editingRest = false }
+                    partReadout(String(localized: "Rest"), restSeconds, selected: editingRest, m) { editingRest = true }
                 }
                 .padding(.horizontal, 16)
                 if displayStyle == .pixel {
-                    PixelText("Tap Work or Rest\nthen roll the Time wheel", pixel: 2, color: .white.opacity(0.55))
+                    PixelText(String(localized: "Tap Work or Rest\nthen roll the Time wheel"), pixel: 2, color: .white.opacity(0.55))
                 } else if displayStyle == .led {
-                    LedText("Tap Work or Rest, then roll the Time wheel", size: 12, color: m.accent.opacity(0.6))
+                    LedText(String(localized: "Tap Work or Rest, then roll the Time wheel"), size: 12, color: .white.opacity(0.6))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .padding(.horizontal, 16)
@@ -279,7 +278,7 @@ struct IntervalTimerView: View {
                 }
             } else if displayStyle == .pixel {
                 PixelText(Self.clockText(totalSeconds), pixel: 10, maxWidth: 240)
-                PixelText("chimes every \(intervalLabel(totalSeconds))\nroll the Time wheel",
+                PixelText(String(localized: "chimes every \(intervalLabel(totalSeconds))\nroll the Time wheel"),
                           pixel: 2, maxWidth: 260, color: .white.opacity(0.55))
                     .padding(.top, 8)
             } else if displayStyle == .flip {
@@ -292,9 +291,9 @@ struct IntervalTimerView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
             } else if displayStyle == .led {
-                SegmentText(Self.clockText(totalSeconds), digitHeight: 84, maxWidth: 250, color: m.accent)
-                LedText("chimes every \(intervalLabel(totalSeconds)) · roll the Time wheel",
-                        size: 12, color: m.accent.opacity(0.6))
+                SegmentText(Self.clockText(totalSeconds), digitHeight: 84, maxWidth: 250)
+                LedText(String(localized: "chimes every \(intervalLabel(totalSeconds)) · roll the Time wheel"),
+                        size: 12, color: .white.opacity(0.6))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .padding(.horizontal, 16)
@@ -328,21 +327,21 @@ struct IntervalTimerView: View {
                     Text(title.uppercased())
                         .font(.system(size: 12, weight: .heavy, design: .rounded))
                         .tracking(2)
-                        .foregroundStyle(selected ? m.accent : .white.opacity(0.45))
+                        .foregroundStyle(.white.opacity(selected ? 1 : 0.45))
                     FlipText(Self.clockText(seconds), cardWidth: 28, maxWidth: 120, dimmed: !selected)
                 } else if displayStyle == .led {
-                    LedText(title, size: 12, color: m.accent.opacity(selected ? 1 : 0.45))
+                    LedText(title, size: 12, color: .white.opacity(selected ? 1 : 0.45))
                     SegmentText(Self.clockText(seconds), digitHeight: 40, maxWidth: 110,
-                                color: m.accent.opacity(selected ? 1 : 0.35))
+                                color: .white.opacity(selected ? 1 : 0.35))
                 } else if displayStyle == .pixel {
-                    PixelText(title, pixel: 2, color: selected ? m.accent : .white.opacity(0.45))
+                    PixelText(title, pixel: 2, color: .white.opacity(selected ? 1 : 0.45))
                     PixelText(Self.clockText(seconds), pixel: 6, maxWidth: 120,
                               color: .white.opacity(selected ? 1 : 0.45))
                 } else {
                     Text(title.uppercased())
                         .font(.system(size: 12, weight: .heavy, design: .rounded))
                         .tracking(2)
-                        .foregroundStyle(selected ? displayStyle.accent(m.accent) : displayStyle.ink.opacity(0.45))
+                        .foregroundStyle(displayStyle.ink.opacity(selected ? 1 : 0.45))
                     Text(Self.clockText(seconds))
                         .font(.system(size: 44, weight: .light, design: .rounded).monospacedDigit())
                         .foregroundStyle(displayStyle.ink.opacity(selected ? 1 : 0.45))
@@ -353,8 +352,10 @@ struct IntervalTimerView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
             .background {
-                RoundedRectangle(cornerRadius: displayStyle == .pixel ? 2 : (displayStyle == .led ? 8 : 14), style: .continuous)
-                    .strokeBorder(selected ? displayStyle.accent(m.accent).opacity(0.8) : displayStyle.ink.opacity(0.15), lineWidth: selected ? 2 : 1)
+                let box = RoundedRectangle(cornerRadius: displayStyle == .pixel ? 2 : (displayStyle == .led ? 8 : 14), style: .continuous)
+                // The chosen part: a brighter frame, faintly filled.
+                box.fill(displayStyle.ink.opacity(selected ? 0.07 : 0))
+                box.strokeBorder(displayStyle.ink.opacity(selected ? 0.85 : 0.15), lineWidth: selected ? 2 : 1)
             }
             .contentShape(Rectangle())
         }
@@ -374,7 +375,7 @@ struct IntervalTimerView: View {
                 caption: manager.caption,
                 size: max(150, min(270, space.size.width - 40, space.size.height - 84)),
                 dimmed: manager.isPaused,
-                tint: manager.isResting ? .hex(0x6FD3A0) : m.accent,
+                resting: manager.isResting,
                 style: displayStyle
             )
             .accessibilityElement(children: .combine)
@@ -399,10 +400,10 @@ struct IntervalTimerView: View {
                 .frame(maxWidth: .infinity)
 
             VStack(spacing: 6) {
-                EngravedText("Time", size: 9, on: m.well)
+                EngravedText(String(localized: "Time"), size: 9, on: m.well)
                 ThumbWheel(value: $timeWheel, axis: .vertical, color: m.wheel,
                            pointsPerUnit: CGFloat(Self.durationSteps.count) * 10,
-                           accessibilityLabel: workRest ? (editingRest ? "Rest time" : "Work time") : "Interval",
+                           accessibilityLabel: workRest ? (editingRest ? String(localized: "Rest time") : String(localized: "Work time")) : String(localized: "Interval"),
                            accessibilityValue: ChimeSessionSummary.duration(editedSeconds),
                            accessibilityStep: 1 / Double(Self.durationSteps.count - 1))
             }
@@ -423,10 +424,10 @@ struct IntervalTimerView: View {
 
     private var roundsDetail: String {
         if !planIsValid {
-            return plan.isWorkRest ? "Work and rest need 5 seconds or more" : "Minimum interval is 5 seconds"
+            return plan.isWorkRest ? String(localized: "Work and rest need 5 seconds or more") : String(localized: "Minimum interval is 5 seconds")
         }
-        if rounds == 0 { return "Until you stop" }
-        return "Ends after \(ChimeSessionSummary.duration(plan.seconds(forRounds: rounds)))"
+        if rounds == 0 { return String(localized: "Until you stop") }
+        return String(localized: "Ends after \(ChimeSessionSummary.duration(plan.seconds(forRounds: rounds)))")
     }
 
     private func roundButton(_ icon: String, label: String, enabled: Bool,
@@ -450,11 +451,11 @@ struct IntervalTimerView: View {
     /// "Chimes every 30s", or what comes next in Work & Rest.
     private var runningDetail: String {
         let plan = manager.plan
-        guard plan.isWorkRest else { return "Chimes every \(intervalLabel(manager.intervalSeconds))" }
-        if manager.isResting { return "Next: work \(intervalLabel(plan.work))" }
+        guard plan.isWorkRest else { return String(localized: "Chimes every \(intervalLabel(manager.intervalSeconds))") }
+        if manager.isResting { return String(localized: "Next: work \(intervalLabel(plan.work))") }
         let round = manager.intervalCount / 2 + 1
-        if manager.totalRounds > 0 && round >= manager.totalRounds { return "Last round" }
-        return "Next: rest \(intervalLabel(plan.rest))"
+        if manager.totalRounds > 0 && round >= manager.totalRounds { return String(localized: "Last round") }
+        return String(localized: "Next: rest \(intervalLabel(plan.rest))")
     }
 
     private var ringProgress: Double {
@@ -472,9 +473,9 @@ struct IntervalTimerView: View {
     private func intervalLabel(_ total: Int) -> String {
         let m = total / 60
         let s = total % 60
-        if m > 0 && s > 0 { return "\(m)m \(s)s" }
-        if m > 0 { return "\(m) min" }
-        return "\(s)s"
+        if m > 0 && s > 0 { return String(localized: "\(m)m \(s)s") }
+        if m > 0 { return String(localized: "\(m) min") }
+        return String(localized: "\(s)s")
     }
 
     // MARK: - Actions

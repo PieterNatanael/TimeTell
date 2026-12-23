@@ -236,7 +236,7 @@ final class SubscriptionManager: ObservableObject {
             yearly = fetched.first { $0.id == Self.yearlyID }
             tips = fetched.filter { Self.tipIDs.contains($0.id) }.sorted { $0.price < $1.price }
         } catch {
-            purchaseError = "Couldn't reach the App Store. Check your connection and try again."
+            purchaseError = String(localized: "Couldn't reach the App Store. Check your connection and try again.")
         }
     }
 
@@ -244,7 +244,7 @@ final class SubscriptionManager: ObservableObject {
 
     func purchase(_ product: Product) async {
         guard AppStore.canMakePayments else {
-            purchaseError = "Purchases are turned off on this device."
+            purchaseError = String(localized: "Purchases are turned off on this device.")
             return
         }
         isLoading = true
@@ -253,7 +253,7 @@ final class SubscriptionManager: ObservableObject {
             switch try await product.purchase() {
             case .success(let verification):
                 guard case .verified(let transaction) = verification else {
-                    purchaseError = "The purchase couldn't be verified."
+                    purchaseError = String(localized: "The purchase couldn't be verified.")
                     return
                 }
                 if Self.tipIDs.contains(transaction.productID) {
@@ -262,10 +262,10 @@ final class SubscriptionManager: ObservableObject {
                 await transaction.finish()
                 await refreshEntitlements()
                 thankYou = Self.tipIDs.contains(product.id)
-                    ? "Thank you! Your tip keeps TimeTell free for everyone."
-                    : "Thank you for supporting TimeTell!"
+                    ? String(localized: "Thank you! Your tip keeps TimeTell free for everyone.")
+                    : String(localized: "Thank you for supporting TimeTell!")
             case .pending:
-                purchaseError = "Your purchase is waiting for approval."
+                purchaseError = String(localized: "Your purchase is waiting for approval.")
             case .userCancelled:
                 break
             @unknown default:
@@ -289,7 +289,7 @@ final class SubscriptionManager: ObservableObject {
         await refreshEntitlements()
         await checkGrandfatherStatus()
         if !isSupporter {
-            purchaseError = "No previous support was found for this Apple ID."
+            purchaseError = String(localized: "No previous support was found for this Apple ID.")
         }
     }
 }

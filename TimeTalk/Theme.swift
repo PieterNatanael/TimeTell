@@ -29,21 +29,21 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .ocean:    return "Ocean"
-        case .sunset:   return "Sunset"
-        case .forest:   return "Forest"
-        case .lavender: return "Lavender"
-        case .midnight: return "Midnight"
+        case .ocean:    return String(localized: "Ocean")
+        case .sunset:   return String(localized: "Sunset")
+        case .forest:   return String(localized: "Forest")
+        case .lavender: return String(localized: "Lavender")
+        case .midnight: return String(localized: "Midnight")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .ocean:    return "Deep blue, the original"
-        case .sunset:   return "Warm clay"
-        case .forest:   return "Calm moss green"
-        case .lavender: return "Soft plum"
-        case .midnight: return "Graphite, easy on the eyes at night"
+        case .ocean:    return String(localized: "Deep blue, the original")
+        case .sunset:   return String(localized: "Warm clay")
+        case .forest:   return String(localized: "Calm moss green")
+        case .lavender: return String(localized: "Soft plum")
+        case .midnight: return String(localized: "Graphite, easy on the eyes at night")
         }
     }
 

@@ -78,18 +78,18 @@ struct ContentView: View {
             .accessibilityHint("Changes how fast the time is spoken")
 
             VStack(spacing: 8) {
-                EngravedText("Speak every", size: 10, on: m.well)
+                EngravedText(String(localized: "Speak every"), size: 10, on: m.well)
                 SlideSelector(selection: intervalIndex,
                               titles: TimerManager.intervalChoices.map(TimerManager.intervalLabel),
                               material: m, height: compact ? 44 : 54, fontSize: compact ? 16 : 17,
-                              accessibilityLabel: "Speak every")
+                              accessibilityLabel: String(localized: "Speak every"))
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 10)
             .tactileWell(m.well)
 
             RockerSwitch(isOn: $keepScreenOn, symbol: "sun.max.fill", material: m,
-                         accessibilityLabel: "Keep screen on")
+                         accessibilityLabel: String(localized: "Keep screen on"))
                 .padding(6)
                 .tactileWell(m.well, radius: 36)
                 .frame(width: compact ? 62 : 72)
@@ -112,14 +112,14 @@ struct ContentView: View {
 
     private func display(_ m: DeviceMaterial) -> some View {
         GeometryReader { space in
-            clock(size: min(270, space.size.width - 40, space.size.height - 84), tint: m.accent)
+            clock(size: min(270, space.size.width - 40, space.size.height - 84))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .overlay(alignment: .top) {
             HStack {
-                DisplayPill(text: stateText, light: stateLight(m))
+                DisplayPill(text: stateText, light: stateLight)
                 Spacer()
-                DisplayPill(text: "Voice · \(speechSpeed.name)")
+                DisplayPill(text: String(localized: "Voice · \(speechSpeed.name)"))
             }
             .padding(10)
         }
@@ -130,9 +130,9 @@ struct ContentView: View {
                     TipLine { showSupport = true }
                 } else {
                     HStack {
-                        DisplayPill(text: autoStop == .off ? "No auto-stop" : "Auto-stop \(autoStop.shortName)")
+                        DisplayPill(text: autoStop == .off ? String(localized: "No auto-stop") : String(localized: "Auto-stop \(autoStop.shortName)"))
                         Spacer()
-                        DisplayPill(text: keepScreenOn ? "Screen stays on" : "Screen may lock")
+                        DisplayPill(text: keepScreenOn ? String(localized: "Screen stays on") : String(localized: "Screen may lock"))
                     }
                 }
             }
@@ -142,19 +142,18 @@ struct ContentView: View {
     }
 
     private var stateText: String {
-        if timerManager.isPaused { return "Paused" }
-        if timerManager.isTimerRunning { return "Telling" }
-        return "Ready"
+        if timerManager.isPaused { return String(localized: "Paused") }
+        if timerManager.isTimerRunning { return String(localized: "Telling") }
+        return String(localized: "Ready")
     }
 
-    private func stateLight(_ m: DeviceMaterial) -> Color {
-        if timerManager.isPaused { return .hex(0xF2A93B) }
-        if timerManager.isTimerRunning { return m.accent }
-        return displayStyle.ink.opacity(0.3)
+    private var stateLight: DisplayPill.Light {
+        if timerManager.isPaused { return .paused }
+        return timerManager.isTimerRunning ? .on : .idle
     }
 
     /// Tap the clock to pause or resume.
-    private func clock(size: CGFloat, tint: Color) -> some View {
+    private func clock(size: CGFloat) -> some View {
         ClockFaceView(
             face: clockFace,
             progress: ringProgress,
@@ -162,7 +161,6 @@ struct ContentView: View {
             caption: caption,
             size: max(size, 150),
             dimmed: timerManager.isPaused,
-            tint: tint,
             style: displayStyle
         )
         .accessibilityElement(children: .combine)
@@ -171,11 +169,11 @@ struct ContentView: View {
     }
 
     private var caption: String {
-        if timerManager.isPaused { return "Paused · tap to resume" }
+        if timerManager.isPaused { return String(localized: "Paused · tap to resume") }
         if timerManager.stoppedAutomatically && !isActive {
             return AutoStop.stoppedPhrase(after: timerManager.elapsed)
         }
-        return "speaks every \(TimerManager.intervalLabel(timerManager.announceEvery))"
+        return String(localized: "speaks every \(TimerManager.intervalLabel(timerManager.announceEvery))")
     }
 
     // MARK: - Bottom row: pause, start, auto-stop
@@ -253,8 +251,8 @@ struct ContentView: View {
     }
 
     private var accessibilityTime: String {
-        let time = TimerManager.spokenPhrase(for: timerManager.elapsed) ?? "0 seconds"
-        return "\(time), speaks every \(TimerManager.spokenPhrase(for: timerManager.announceEvery) ?? "")"
+        let time = TimerManager.spokenPhrase(for: timerManager.elapsed) ?? String(localized: "0 seconds")
+        return String(localized: "\(time), speaks every \(TimerManager.spokenPhrase(for: timerManager.announceEvery) ?? "")")
     }
 
     // MARK: - Helpers

@@ -45,9 +45,9 @@ struct Worry: Identifiable, Codable, Equatable {
     /// "Today", "Yesterday", "3 days ago".
     func ageLabel(now: Date = Date(), calendar: Calendar = .current) -> String {
         switch daysAgo(now: now, calendar: calendar) {
-        case 0:  return "Today"
-        case 1:  return "Yesterday"
-        case let days: return "\(days) days ago"
+        case 0:  return String(localized: "Today")
+        case 1:  return String(localized: "Yesterday")
+        case let days: return String(localized: "\(days) days ago")
         }
     }
 }

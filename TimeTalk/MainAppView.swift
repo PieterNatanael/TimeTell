@@ -31,10 +31,10 @@ struct MainAppView: View {
             // The page switch from the ButtonStyle Camera page.
             if !keyboardUp {
             SlideSelector(selection: $selectedTab,
-                          titles: ["TimeTell", "Notes", "Chime"],
+                          titles: ["TimeTell", String(localized: "Notes"), String(localized: "Chime")],
                           icons: ["timer", "square.and.pencil", "bell.fill"],
                           material: theme.material, height: 54, fontSize: 14,
-                          accessibilityLabel: "Tab")
+                          accessibilityLabel: String(localized: "Tab"))
                 .frame(maxWidth: 420)
                 .padding(.horizontal, 18)
                 .padding(.top, 4)

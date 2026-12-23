@@ -18,7 +18,7 @@ struct SupportView: View {
     private let termsURL   = TimeTellLinks.terms
 
     /// Names for the three tips, smallest first.
-    private let tipNames = ["Tick", "Bell", "Clock Tower"]
+    private let tipNames = [String(localized: "Tick"), String(localized: "Bell"), String(localized: "Clock Tower")]
     private let tipIcons = ["metronome", "bell.fill", "building.columns.fill"]
 
     var body: some View {
@@ -238,7 +238,7 @@ struct SupportView: View {
         }
     }
 
-    private func extraRow(_ icon: String, _ text: String) -> some View {
+    private func extraRow(_ icon: String, _ text: LocalizedStringKey) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .foregroundColor(theme.accent)
@@ -271,13 +271,13 @@ struct SupportView: View {
 
     // MARK: - Helpers
 
-    private func sectionTitle(_ text: String) -> some View {
+    private func sectionTitle(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .font(.headline)
             .foregroundColor(.black)
     }
 
-    private func unavailable(_ message: String) -> some View {
+    private func unavailable(_ message: LocalizedStringKey) -> some View {
         HStack {
             if subscriptionManager.isLoading {
                 ProgressView()
@@ -354,7 +354,6 @@ enum GoodMoments {
 /// The small inline line shown after a good session.
 struct TipLine: View {
     let action: () -> Void
-    @CurrentTheme private var theme
 
     var body: some View {
         Button(action: action) {
@@ -364,7 +363,8 @@ struct TipLine: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
         }
-        .buttonStyle(.tactileCapsule(face: theme.keyFace, glyph: .white, depth: 3))
+        // It sits on the screen, so it has no theme color either.
+        .buttonStyle(.tactileCapsule(face: .hex(0x2C2C2E), glyph: .white, depth: 3))
         .transition(.opacity)
     }
 }

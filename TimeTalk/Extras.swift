@@ -25,11 +25,11 @@ enum ClockFace: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .classic: return "Classic"
-        case .ticks:   return "Ticks"
-        case .dots:    return "Dots"
-        case .bold:    return "Bold"
-        case .elegant: return "Elegant"
+        case .classic: return String(localized: "Classic")
+        case .ticks:   return String(localized: "Ticks")
+        case .dots:    return String(localized: "Dots")
+        case .bold:    return String(localized: "Bold")
+        case .elegant: return String(localized: "Elegant")
         }
     }
 
@@ -73,21 +73,21 @@ enum DisplayStyle: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .glass: return "Glass"
-        case .pixel: return "8-bit"
-        case .led:   return "LED"
-        case .paper: return "Paper"
-        case .flip:  return "Flip"
+        case .glass: return String(localized: "Glass")
+        case .pixel: return String(localized: "8-bit")
+        case .led:   return String(localized: "LED")
+        case .paper: return String(localized: "Paper")
+        case .flip:  return String(localized: "Flip")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .glass: return "Smooth and clear"
-        case .pixel: return "Pixel digits on a retro LCD"
-        case .led:   return "Glowing clock digits"
-        case .paper: return "Calm ink, easy in daylight"
-        case .flip:  return "Cards that flip each second"
+        case .glass: return String(localized: "Smooth and clear")
+        case .pixel: return String(localized: "Pixel digits on a retro LCD")
+        case .led:   return String(localized: "Glowing clock digits")
+        case .paper: return String(localized: "Calm ink, easy in daylight")
+        case .flip:  return String(localized: "Cards that flip each second")
         }
     }
 
@@ -105,13 +105,10 @@ enum DisplayStyle: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Color of text and marks on this screen: white on the dark ones,
-    /// ink on Paper.
-    var ink: Color { self == .paper ? .hex(0x24251F) : .white }
-
-    /// The theme's light as it shows on this screen. Paper prints it as a
-    /// darker ink so it stays readable on the light background.
-    func accent(_ color: Color) -> Color { self == .paper ? color.shaded(0.45) : color }
+    /// The one color of text and marks on this screen: white on the dark
+    /// ones, ink on Paper. Screens never take a color from the theme, so
+    /// emphasis is done with brightness and shape.
+    var ink: Color { self == .paper ? .hex(0x232323) : .white }
 }
 
 /// The display style to draw: the one chosen in Settings, or Paper when it
@@ -138,8 +135,8 @@ struct ClockFaceView: View {
     var size: CGFloat = 280
     /// Paused: the digits fade so the state is clear without a label.
     var dimmed = false
-    /// Color of the lit part of the ring.
-    var tint: Color = .white
+    /// A rest part (Work & Rest): the ring is drawn fainter.
+    var resting = false
     /// Which display it is drawn on.
     var style: DisplayStyle = .glass
 
@@ -157,7 +154,8 @@ struct ClockFaceView: View {
         VStack(spacing: size * 0.07) {
             // The display is wider than the clock square, so the cards may use a bit more.
             FlipText(time, cardWidth: size * 0.26, maxWidth: size * 1.12, dimmed: dimmed)
-            FlipProgress(face: face, progress: progress, width: size * 0.8, tint: tint == .white ? .white : tint)
+            FlipProgress(face: face, progress: progress, width: size * 0.8)
+                .opacity(resting ? 0.6 : 1)
             if !caption.isEmpty {
                 Text(caption)
                     .font(.subheadline)
@@ -173,16 +171,16 @@ struct ClockFaceView: View {
 
     /// Text and track color, and the lit part of the ring, on this screen.
     private var ink: Color { style.ink }
-    private var lit: Color { tint == .white ? ink : style.accent(tint) }
+    private var lit: Color { ink.opacity(resting ? 0.6 : 1) }
 
     private var ledBody: some View {
         ZStack {
-            LedRing(face: face, progress: progress, size: size, tint: tint)
+            LedRing(face: face, progress: progress, size: size, tint: lit)
             VStack(spacing: size * 0.05) {
                 SegmentText(time, digitHeight: size * 0.22, maxWidth: size * 0.64,
-                            color: tint.opacity(dimmed ? 0.45 : 1))
+                            color: ink.opacity(dimmed ? 0.45 : 1))
                 if !caption.isEmpty {
-                    LedText(caption, size: max(10, size * 0.045), color: tint.opacity(dimmed ? 0.8 : 0.6))
+                    LedText(caption, size: max(10, size * 0.045), color: ink.opacity(dimmed ? 0.8 : 0.6))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .frame(maxWidth: size * 0.66)
@@ -195,7 +193,7 @@ struct ClockFaceView: View {
 
     private var pixelBody: some View {
         ZStack {
-            PixelRing(face: face, progress: progress, size: size, tint: tint)
+            PixelRing(face: face, progress: progress, size: size, tint: lit)
             VStack(spacing: size * 0.05) {
                 PixelText(time, pixel: 9, maxWidth: size * 0.6,
                           color: .white.opacity(dimmed ? 0.5 : 1))
@@ -262,8 +260,8 @@ struct ClockFaceView: View {
             Circle()
                 .trim(from: 0, to: progress)
                 .stroke(lit.opacity(0.92), style: StrokeStyle(lineWidth: line, lineCap: .round))
-                // A glow on the dark screens; ink doesn't glow.
-                .shadow(color: lit.opacity(tint == .white || style == .paper ? 0 : 0.6), radius: 6)
+                // A soft glow on the dark screens; ink doesn't glow.
+                .shadow(color: lit.opacity(style == .paper ? 0 : 0.35), radius: 6)
                 .rotationEffect(.degrees(-90))
                 .animation(.easeInOut(duration: 0.4), value: progress)
         }
@@ -294,7 +292,15 @@ enum AppIconOption: String, CaseIterable, Identifiable {
     case midnight = "Midnight"
 
     var id: String { rawValue }
-    var name: String { rawValue }
+    var name: String {
+        switch self {
+        case .standard: return String(localized: "Default")
+        case .sunset:   return String(localized: "Sunset")
+        case .forest:   return String(localized: "Forest")
+        case .lavender: return String(localized: "Lavender")
+        case .midnight: return String(localized: "Midnight")
+        }
+    }
     var requiresSupporter: Bool { self != .standard }
 
     /// Name in the asset catalog (nil = the primary icon).
@@ -332,9 +338,9 @@ enum SpeechSpeed: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .slower: return "Slower"
-        case .normal: return "Normal"
-        case .faster: return "Faster"
+        case .slower: return String(localized: "Slower")
+        case .normal: return String(localized: "Normal")
+        case .faster: return String(localized: "Faster")
         }
     }
 
@@ -350,9 +356,9 @@ enum SpeechSpeed: String, CaseIterable, Identifiable {
     /// Label under the icon on the speed cap.
     var shortName: String {
         switch self {
-        case .slower: return "SLOW"
-        case .normal: return "NORMAL"
-        case .faster: return "FAST"
+        case .slower: return String(localized: "SLOW")
+        case .normal: return String(localized: "NORMAL")
+        case .faster: return String(localized: "FAST")
         }
     }
 
@@ -371,23 +377,38 @@ enum SpeechSpeed: String, CaseIterable, Identifiable {
 enum SpeechVoice {
     /// Identifier of the chosen voice; "" means the default.
     static let storageKey = "TimeTell.voiceID"
-    static let sampleText = "1 minute and 30 seconds"
+    static var sampleText: String { TimerManager.spokenPhrase(for: 90) ?? "" }
 
-    /// The phrases are English, so use an English voice: the phone's own
-    /// English variant (en-GB, en-AU, …) if it is set to English, else en-US.
-    /// Without this a German phone reads "1 minute" with a German voice.
+    /// The phrases are in the app's language, so use a voice of that language:
+    /// the phone's own variant (en-GB, es-MX, …) if it is set to it.
+    /// Without this a German phone would read English with a German voice.
     static let defaultVoice: AVSpeechSynthesisVoice? = {
-        let current = AVSpeechSynthesisVoice.currentLanguageCode()
-        let code = current.hasPrefix("en") ? current : "en-US"
+        let code = voiceCode(for: AppLanguage.code, phone: AVSpeechSynthesisVoice.currentLanguageCode())
         return AVSpeechSynthesisVoice(language: code) ?? AVSpeechSynthesisVoice(language: "en-US")
     }()
 
-    /// English voices to offer, without joke voices (Bells, Bubbles, …),
+    static func voiceCode(for language: String, phone: String) -> String {
+        let usual = ["en": "en-US", "id": "id-ID", "es": "es-ES", "de": "de-DE", "fr": "fr-FR", "it": "it-IT",
+                     "nl": "nl-NL", "pt": "pt-BR", "ja": "ja-JP", "ko": "ko-KR", "zh": "zh-CN"]
+        let base = AppLanguage.base(of: language)
+        // A Chinese phone may be set to Cantonese; the text is Mandarin.
+        if base != "zh", AppLanguage.base(of: phone) == base { return phone }
+        return usual[base] ?? "en-US"
+    }
+
+    /// Whether a voice can read the app's phrases.
+    static func speaks(_ voiceLanguage: String, language: String = AppLanguage.code) -> Bool {
+        let base = AppLanguage.base(of: language)
+        if base == "zh" { return ["zh-CN", "zh-TW"].contains(voiceLanguage) }
+        return AppLanguage.base(of: voiceLanguage) == base
+    }
+
+    /// Voices in the app's language to offer, without joke voices (Bells, Bubbles, …),
     /// the robotic Eloquence set or the user's Personal Voice.
     static func choices() -> [AVSpeechSynthesisVoice] {
         AVSpeechSynthesisVoice.speechVoices()
             .filter { voice in
-                guard voice.language.hasPrefix("en") else { return false }
+                guard speaks(voice.language) else { return false }
                 if #available(iOS 17, *),
                    voice.voiceTraits.contains(.isNoveltyVoice) || voice.voiceTraits.contains(.isPersonalVoice) {
                     return false
@@ -401,8 +422,9 @@ enum SpeechVoice {
     /// The chosen voice, or nil for the default: nothing chosen, not a
     /// Supporter (anymore), or the voice was deleted from the phone.
     static func chosen(id: String, isSupporter: Bool) -> AVSpeechSynthesisVoice? {
-        guard isSupporter, !id.isEmpty else { return nil }
-        return AVSpeechSynthesisVoice(identifier: id)
+        guard isSupporter, !id.isEmpty, let voice = AVSpeechSynthesisVoice(identifier: id),
+              speaks(voice.language) else { return nil }
+        return voice
     }
 
     /// The utterance for a phrase, with the saved speed and voice.
@@ -420,12 +442,12 @@ enum SpeechVoice {
 
     /// "United Kingdom · Enhanced"
     static func details(for voice: AVSpeechSynthesisVoice) -> String {
-        let english = Locale(identifier: "en_US")
+        let shown = Locale(identifier: AppLanguage.code)
         let region = voice.language.split(separator: "-").dropFirst().first.map(String.init)
-        var parts = [region.flatMap { english.localizedString(forRegionCode: $0) } ?? voice.language]
+        var parts = [region.flatMap { shown.localizedString(forRegionCode: $0) } ?? voice.language]
         switch voice.quality {
-        case .enhanced: parts.append("Enhanced")
-        case .premium:  parts.append("Premium")
+        case .enhanced: parts.append(String(localized: "Enhanced"))
+        case .premium:  parts.append(String(localized: "Premium"))
         default: break
         }
         return parts.joined(separator: " · ")
@@ -470,18 +492,10 @@ struct ClockFacePickerView: View {
                         } label: {
                             VStack(spacing: 8) {
                                 ClockFaceView(face: option, progress: 0.6, time: "12:30",
-                                              caption: "", size: 280,
-                                              tint: displayStyle == .glass ? .white : theme.material.accent,
-                                              style: displayStyle)
+                                              caption: "", size: 280, style: displayStyle)
                                     .scaleEffect(0.46)   // ring strokes reach past 280 pt
                                     .frame(width: 150, height: 150)
-                                    .background {
-                                        if displayStyle == .glass {
-                                            theme.backgroundGradient
-                                        } else {
-                                            DisplayScreenBackground(style: displayStyle, material: theme.material)
-                                        }
-                                    }
+                                    .background { DisplayScreenBackground(style: displayStyle) }
                                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -498,7 +512,8 @@ struct ClockFacePickerView: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(option.name) clock face\(locked ? ", Supporter extra" : "")")
+                        .accessibilityLabel(locked ? String(localized: "\(option.name) clock face, Supporter extra")
+                                                  : String(localized: "\(option.name) clock face"))
                         .accessibilityAddTraits(face == option ? .isSelected : [])
                     }
                 }
@@ -549,7 +564,8 @@ struct AppIconPickerView: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(option.name) icon\(locked ? ", Supporter extra" : "")")
+                        .accessibilityLabel(locked ? String(localized: "\(option.name) icon, Supporter extra")
+                                                  : String(localized: "\(option.name) icon"))
                         .accessibilityAddTraits(selected == option ? .isSelected : [])
                     }
                 }
@@ -605,7 +621,8 @@ struct VoicePickerView: View {
     var body: some View {
         List {
             Section {
-                row(title: "Default", details: "Your iPhone's English voice", voice: nil, locked: false)
+                row(title: String(localized: "Default"), details: String(localized: "Your iPhone's English voice"),
+                    voice: nil, locked: false)
             }
 
             Section {
@@ -616,8 +633,8 @@ struct VoicePickerView: View {
             } header: {
                 Text("English voices on this iPhone")
             } footer: {
-                Text("For more natural voices, download Enhanced or Premium English voices in the Settings app under Accessibility → Spoken Content → Voices. They show up here."
-                     + (subscriptionManager.isSupporter ? "" : "\n\nAnyone can play the samples. Choosing a voice is a Supporter extra."))
+                Text(String(localized: "For more natural voices, download Enhanced or Premium English voices in the Settings app under Accessibility → Spoken Content → Voices. They show up here.")
+                     + (subscriptionManager.isSupporter ? "" : "\n\n" + String(localized: "Anyone can play the samples. Choosing a voice is a Supporter extra.")))
             }
         }
         .navigationTitle("Voice")
@@ -652,7 +669,7 @@ struct VoicePickerView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
                             .foregroundColor(.primary)
-                        Text(locked ? "\(details) · Supporter extra" : details)
+                        Text(locked ? String(localized: "\(details) · Supporter extra") : details)
                             .font(.caption)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.leading)
@@ -696,8 +713,8 @@ struct ChimeSoundPickerView: View {
                     row(sound, locked: sound.requiresSupporter && !subscriptionManager.isSupporter)
                 }
             } footer: {
-                Text("The sound the Chime tab plays at the end of each interval."
-                     + (subscriptionManager.isSupporter ? "" : "\n\nAnyone can play the sounds. Choosing one other than the bell is a Supporter extra."))
+                Text(String(localized: "The sound the Chime tab plays at the end of each interval.")
+                     + (subscriptionManager.isSupporter ? "" : "\n\n" + String(localized: "Anyone can play the sounds. Choosing one other than the bell is a Supporter extra.")))
             }
         }
         .navigationTitle("Chime sound")
@@ -732,7 +749,7 @@ struct ChimeSoundPickerView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(sound.name)
                             .foregroundColor(.primary)
-                        Text(locked ? "\(sound.details) · Supporter extra" : sound.details)
+                        Text(locked ? String(localized: "\(sound.details) · Supporter extra") : sound.details)
                             .font(.caption)
                             .foregroundColor(.secondary)
                             .multilineTextAlignment(.leading)
@@ -790,7 +807,7 @@ struct DisplayStylePickerView: View {
                                 Text(option.name)
                                     .font(.subheadline.bold())
                                     .foregroundColor(.primary)
-                                Text(locked ? "Supporter extra" : option.subtitle)
+                                Text(locked ? String(localized: "Supporter extra") : option.subtitle)
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                                     .multilineTextAlignment(.center)
@@ -798,7 +815,7 @@ struct DisplayStylePickerView: View {
                             .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(option.name) display, \(locked ? "Supporter extra" : option.subtitle)")
+                        .accessibilityLabel(String(localized: "\(option.name) display, \(locked ? String(localized: "Supporter extra") : option.subtitle)"))
                         .accessibilityAddTraits(current == option ? .isSelected : [])
                     }
                 }
@@ -816,11 +833,11 @@ struct DisplayStylePickerView: View {
     /// The display as it looks on the TimeTell tab, scaled down.
     private func preview(_ option: DisplayStyle) -> some View {
         let m = theme.material
-        return ClockFaceView(face: face, progress: 0.6, time: "12:30", caption: "speaks every 30s",
-                             size: 280, tint: m.accent, style: option)
+        return ClockFaceView(face: face, progress: 0.6, time: "12:30", caption: String(localized: "speaks every \(TimerManager.intervalLabel(30))"),
+                             size: 280, style: option)
             .scaleEffect(0.5)
             .frame(width: 156, height: 176)
-            .background { DisplayScreenBackground(style: option, material: m) }
+            .background { DisplayScreenBackground(style: option) }
             .clipShape(RoundedRectangle(cornerRadius: option.screenRadius * 0.75, style: .continuous))
             .padding(5)
             .background(m.body.gradient, in: RoundedRectangle(cornerRadius: 20, style: .continuous))

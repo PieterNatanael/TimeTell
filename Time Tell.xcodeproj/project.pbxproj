@@ -18,6 +18,7 @@
 		21ECFDF52B99AE9F00E90595 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 21ECFDF42B99AE9F00E90595 /* Preview Assets.xcassets */; };
 		21ECFDFC2B99B53D00E90595 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21ECFDFB2B99B53D00E90595 /* AppDelegate.swift */; };
 		5C6255A09D9F4835B7E8B516 /* Worry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 093A6B71DAC54912B3EC7D1F /* Worry.swift */; };
+		7A10C47A10C47A10C4000002 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 7A10C47A10C47A10C4000001 /* Localizable.xcstrings */; };
 		A7E1000000000000000000A1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E1000000000000000000B1 /* Theme.swift */; };
 		A7E1000000000000000000A2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E1000000000000000000B2 /* SettingsView.swift */; };
 		A7E2000000000000000000A1 /* Extras.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7E2000000000000000000B1 /* Extras.swift */; };
@@ -41,6 +42,7 @@
 /* Begin PBXFileReference section */
 		0378DB5ABBB1429CAB3467D0 /* NotesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesViewModel.swift; sourceTree = "<group>"; };
 		093A6B71DAC54912B3EC7D1F /* Worry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Worry.swift; sourceTree = "<group>"; };
+		7A10C47A10C47A10C4000001 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		21796AE22D60731F008AE3FE /* TimerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimerManager.swift; sourceTree = "<group>"; };
 		218F2BE72FA0621200840C03 /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
 		2199371C2D3F937E00115254 /* Time TellTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Time TellTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -124,6 +126,7 @@
 				21B448662D0018AE00FDC970 /* MainAppView.swift */,
 				21B448682D00191800FDC970 /* NotesView.swift */,
 				093A6B71DAC54912B3EC7D1F /* Worry.swift */,
+				7A10C47A10C47A10C4000001 /* Localizable.xcstrings */,
 				0378DB5ABBB1429CAB3467D0 /* NotesViewModel.swift */,
 				C477ECC96A5F46C28100A5BB /* IntervalTimerManager.swift */,
 				668BB014CD6741838E8165E9 /* GlassStyle.swift */,
@@ -216,6 +219,16 @@
 			knownRegions = (
 				en,
 				Base,
+				id,
+				es,
+				de,
+				fr,
+				it,
+				nl,
+				"pt-BR",
+				ja,
+				ko,
+				"zh-Hans",
 			);
 			mainGroup = 21ECFDE12B99AE9D00E90595;
 			productRefGroup = 21ECFDEB2B99AE9D00E90595 /* Products */;
@@ -242,6 +255,7 @@
 			files = (
 				21ECFDF52B99AE9F00E90595 /* Preview Assets.xcassets in Resources */,
 				21ECFDF22B99AE9F00E90595 /* Assets.xcassets in Resources */,
+				7A10C47A10C47A10C4000002 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -453,7 +467,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 3.5;
 				DEVELOPMENT_ASSET_PATHS = "\"TimeTalk/Preview Content\"";
 				DEVELOPMENT_TEAM = L295MT4VTH;
 				ENABLE_PREVIEWS = YES;
@@ -469,7 +483,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 7.1.2;
+				MARKETING_VERSION = 7.4;
 				PRODUCT_BUNDLE_IDENTIFIER = PieterNatanael.TimeTalk;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -485,7 +499,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 3.5;
 				DEVELOPMENT_ASSET_PATHS = "\"TimeTalk/Preview Content\"";
 				DEVELOPMENT_TEAM = L295MT4VTH;
 				ENABLE_PREVIEWS = YES;
@@ -501,7 +515,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 7.1.2;
+				MARKETING_VERSION = 7.4;
 				PRODUCT_BUNDLE_IDENTIFIER = PieterNatanael.TimeTalk;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

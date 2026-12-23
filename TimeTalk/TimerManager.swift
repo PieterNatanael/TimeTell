@@ -173,8 +173,19 @@ final class TimerManager: ObservableObject {
     }
 
     /// "30 seconds", "1 minute", "2 minutes and 30 seconds", "1 hour, 5 minutes".
-    static func spokenPhrase(for totalSeconds: Int) -> String? {
+    /// In the app's other languages, as iOS words a duration there.
+    static func spokenPhrase(for totalSeconds: Int, language: String = AppLanguage.code) -> String? {
         guard totalSeconds > 0 else { return nil }
+        if AppLanguage.base(of: language) != "en" {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.locale = Locale(identifier: language)
+            let formatter = DateComponentsFormatter()
+            formatter.calendar = calendar
+            formatter.unitsStyle = .full
+            formatter.allowedUnits = [.hour, .minute, .second]
+            formatter.zeroFormattingBehavior = .dropAll
+            return formatter.string(from: TimeInterval(totalSeconds))
+        }
         let hours = totalSeconds / 3600
         let minutes = (totalSeconds % 3600) / 60
         let seconds = totalSeconds % 60
@@ -195,7 +206,7 @@ final class TimerManager: ObservableObject {
 
     /// "15s", "30s", "1 min" for the interval picker.
     static func intervalLabel(_ seconds: Int) -> String {
-        seconds < 60 ? "\(seconds)s" : "\(seconds / 60) min"
+        seconds < 60 ? String(localized: "\(seconds)s") : String(localized: "\(seconds / 60) min")
     }
 
     /// Elapsed time for the display: "07:30", or "1:07:30" after an hour.
@@ -292,28 +303,28 @@ enum AutoStop: Int, CaseIterable, Identifiable {
     static let hardLimit = 12 * 3600
     /// The warning comes this many seconds before the stop.
     static let warningLead = 60
-    static let warningPhrase = "Stopping in 1 minute"
+    static let warningPhrase = String(localized: "Stopping in 1 minute")
 
     var id: Int { rawValue }
 
     var name: String {
         switch self {
-        case .thirtyMinutes: return "30 minutes"
-        case .oneHour:       return "1 hour"
-        case .twoHours:      return "2 hours"
-        case .fourHours:     return "4 hours"
-        case .off:           return "Off"
+        case .thirtyMinutes: return String(localized: "30 minutes")
+        case .oneHour:       return String(localized: "1 hour")
+        case .twoHours:      return String(localized: "2 hours")
+        case .fourHours:     return String(localized: "4 hours")
+        case .off:           return String(localized: "Off")
         }
     }
 
     /// "30m", "1h", … for the auto-stop key.
     var shortName: String {
         switch self {
-        case .thirtyMinutes: return "30m"
-        case .oneHour:       return "1h"
-        case .twoHours:      return "2h"
-        case .fourHours:     return "4h"
-        case .off:           return "Off"
+        case .thirtyMinutes: return String(localized: "30m")
+        case .oneHour:       return String(localized: "1h")
+        case .twoHours:      return String(localized: "2h")
+        case .fourHours:     return String(localized: "4h")
+        case .off:           return String(localized: "Off")
         }
     }
 
@@ -327,7 +338,7 @@ enum AutoStop: Int, CaseIterable, Identifiable {
 
     /// "Stopped after 2 hours"
     static func stoppedPhrase(after seconds: Int) -> String {
-        "Stopped after \(TimerManager.spokenPhrase(for: max(60, seconds / 60 * 60)) ?? "")"
+        String(localized: "Stopped after \(TimerManager.spokenPhrase(for: max(60, seconds / 60 * 60)) ?? "")")
     }
 
     /// The warning, once per session, when `total` reaches a minute before
@@ -373,5 +384,18 @@ enum ScreenAwake {
         if UIApplication.shared.isIdleTimerDisabled != keepOn {
             UIApplication.shared.isIdleTimerDisabled = keepOn
         }
+    }
+}
+
+// MARK: - Language
+
+/// The language the app is showing: one of its translations, or English.
+/// The spoken phrases are in it, so the voice has to be too.
+enum AppLanguage {
+    static let code = Bundle.main.preferredLocalizations.first ?? "en"
+
+    /// "pt" for "pt-BR", "zh" for "zh-Hans".
+    static func base(of code: String) -> String {
+        String(code.prefix { $0 != "-" && $0 != "_" })
     }
 }

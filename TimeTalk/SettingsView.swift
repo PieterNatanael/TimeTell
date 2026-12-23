@@ -103,7 +103,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(option.name)
                                 .foregroundColor(.primary)
-                            Text(locked ? "Supporter extra" : option.subtitle)
+                            Text(locked ? String(localized: "Supporter extra") : option.subtitle)
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -188,10 +188,10 @@ struct SettingsView: View {
     }
 
     private var voiceName: String {
-        SpeechVoice.chosen(id: voiceID, isSupporter: subscriptionManager.isSupporter)?.name ?? "Default"
+        SpeechVoice.chosen(id: voiceID, isSupporter: subscriptionManager.isSupporter)?.name ?? String(localized: "Default")
     }
 
-    private func extraRow(_ title: String, systemImage: String, value: String) -> some View {
+    private func extraRow(_ title: LocalizedStringKey, systemImage: String, value: String) -> some View {
         HStack {
             Label(title, systemImage: systemImage)
                 .foregroundColor(.primary)
@@ -321,9 +321,9 @@ struct SettingsView: View {
             return "Pretend Supporter · Xcode build only"
         }
         #endif
-        if subscriptionManager.isGrandfathered { return "Lifetime access · thank you for buying early" }
-        if subscriptionManager.isSubscribed { return "Yearly Supporter" }
-        return "Thank you for your tip"
+        if subscriptionManager.isGrandfathered { return String(localized: "Lifetime access · thank you for buying early") }
+        if subscriptionManager.isSubscribed { return String(localized: "Yearly Supporter") }
+        return String(localized: "Thank you for your tip")
     }
 
     // MARK: - About
@@ -464,10 +464,10 @@ struct MoreApp: Identifiable {
 
     static let all = [
         MoreApp(id: 6504213303, name: "SOS Light",
-                tagline: "A simple safety companion for travel, adventure, and everyday life",
+                tagline: String(localized: "A simple safety companion for travel, adventure, and everyday life"),
                 imageName: "MoreApps-SOSLight"),
         MoreApp(id: 6496689003, name: "LBC",
-                tagline: "AI Camera & Desktop",
+                tagline: String(localized: "AI Camera & Desktop"),
                 imageName: "MoreApps-LBC"),
     ]
 

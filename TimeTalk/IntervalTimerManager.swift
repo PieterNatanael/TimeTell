@@ -258,19 +258,19 @@ final class IntervalTimerManager: ObservableObject {
     /// What is said with the chime that ends part `count` (an interval, or
     /// a work or rest part). The chime ending the session says the last line.
     static func phrase(afterChime count: Int, rounds: Int, workRest: Bool = false) -> String {
-        let finished = rounds == 1 ? "Done" : "All \(rounds) rounds done"
+        let finished = rounds == 1 ? String(localized: "Done") : String(localized: "All \(rounds) rounds done")
         guard workRest else {
-            guard rounds > 0 else { return "Interval \(count)" }
+            guard rounds > 0 else { return String(localized: "Interval \(count)") }
             if count >= rounds { return finished }
-            return count + 1 == rounds ? "Last round" : "Round \(count + 1)"
+            return count + 1 == rounds ? String(localized: "Last round") : String(localized: "Round \(count + 1)")
         }
         // Odd parts are work: after one, rest starts (or the session ends).
         if count % 2 == 1 {
-            return rounds > 0 && (count + 1) / 2 >= rounds ? finished : "Rest"
+            return rounds > 0 && (count + 1) / 2 >= rounds ? finished : String(localized: "Rest")
         }
-        guard rounds > 0 else { return "Work" }
+        guard rounds > 0 else { return String(localized: "Work") }
         let next = count / 2 + 1
-        return next == rounds ? "Last round" : "Round \(next)"
+        return next == rounds ? String(localized: "Last round") : String(localized: "Round \(next)")
     }
 
     var plan: ChimePlan { ChimePlan(work: intervalSeconds, rest: restSeconds) }
@@ -285,14 +285,14 @@ final class IntervalTimerManager: ObservableObject {
     var caption: String {
         guard plan.isWorkRest else {
             return totalRounds > 0
-                ? "Round \(min(intervalCount + 1, totalRounds)) of \(totalRounds)"
-                : "Interval \(intervalCount + 1)"
+                ? String(localized: "Round \(min(intervalCount + 1, totalRounds)) of \(totalRounds)")
+                : String(localized: "Interval \(intervalCount + 1)")
         }
         let round = intervalCount / 2 + 1
-        let part = isResting ? "Rest" : "Work"
+        let part = isResting ? String(localized: "Rest") : String(localized: "Work")
         return totalRounds > 0
-            ? "\(part) · Round \(min(round, totalRounds)) of \(totalRounds)"
-            : "\(part) · Round \(round)"
+            ? String(localized: "\(part) · Round \(min(round, totalRounds)) of \(totalRounds)")
+            : String(localized: "\(part) · Round \(round)")
     }
 
     // MARK: - Sound
@@ -426,13 +426,13 @@ struct ChimeSessionSummary: Equatable {
 
     var text: String {
         let time = Self.duration(seconds)
-        if autoStopped { return "Stopped after \(time)" }
+        if autoStopped { return String(localized: "Stopped after \(time)") }
         if completed {
-            return rounds == 1 ? "Done · \(time)" : "All \(rounds) rounds done · \(time)"
+            return rounds == 1 ? String(localized: "Done · \(time)") : String(localized: "All \(rounds) rounds done · \(time)")
         }
-        if rounds > 0 { return "\(chimes) of \(rounds) rounds · \(time)" }
-        if workRest { return "\(chimes) \(chimes == 1 ? "round" : "rounds") · \(time)" }
-        return "\(chimes) \(chimes == 1 ? "chime" : "chimes") · \(time)"
+        if rounds > 0 { return String(localized: "\(chimes) of \(rounds) rounds · \(time)") }
+        if workRest { return String(localized: "\(chimes) rounds") + " · \(time)" }
+        return String(localized: "\(chimes) chimes") + " · \(time)"
     }
 
     /// "0:45", "6:00", "1:02:03"
@@ -456,23 +456,23 @@ enum ChimeSound: String, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
-        case .bell:      return "Bell"
-        case .bowl:      return "Singing bowl"
-        case .woodBlock: return "Wood block"
-        case .gong:      return "Soft gong"
-        case .kalimba:   return "Kalimba"
-        case .beep:      return "Digital beep"
+        case .bell:      return String(localized: "Bell")
+        case .bowl:      return String(localized: "Singing bowl")
+        case .woodBlock: return String(localized: "Wood block")
+        case .gong:      return String(localized: "Soft gong")
+        case .kalimba:   return String(localized: "Kalimba")
+        case .beep:      return String(localized: "Digital beep")
         }
     }
 
     var details: String {
         switch self {
-        case .bell:      return "Bright and clear"
-        case .bowl:      return "Long and calm, for meditation"
-        case .woodBlock: return "Two short knocks"
-        case .gong:      return "Deep and warm"
-        case .kalimba:   return "Three rising notes"
-        case .beep:      return "Two beeps, like a sports watch"
+        case .bell:      return String(localized: "Bright and clear")
+        case .bowl:      return String(localized: "Long and calm, for meditation")
+        case .woodBlock: return String(localized: "Two short knocks")
+        case .gong:      return String(localized: "Deep and warm")
+        case .kalimba:   return String(localized: "Three rising notes")
+        case .beep:      return String(localized: "Two beeps, like a sports watch")
         }
     }
 
