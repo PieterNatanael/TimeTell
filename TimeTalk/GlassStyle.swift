@@ -79,23 +79,124 @@ extension AppTheme {
 
 // MARK: - Screen layout
 
-/// Lays out one device screen (header, control rows, display), a little
-/// tighter on short screens like the iPhone SE so the display keeps room.
-struct DeviceScreen<Content: View>: View {
-    @ViewBuilder let content: (_ compact: Bool) -> Content
+/// Lays out one device screen from its parts.
+///
+/// Held upright: the header, a control row, the display and another
+/// control row, top to bottom (a little tighter on short screens like the
+/// iPhone SE, so the display keeps room).
+///
+/// On its side (an iPhone in landscape) there is no height for that, so
+/// the display takes the left at full height, like a desk clock, and the
+/// controls stack in a column on the right, above the tab switch.
+struct DeviceScreen<Header: View, Top: View, Display: View, Bottom: View>: View {
+    @ViewBuilder var header: () -> Header
+    @ViewBuilder var top: (_ compact: Bool) -> Top
+    @ViewBuilder var display: () -> Display
+    @ViewBuilder var bottom: (_ compact: Bool) -> Bottom
+
+    @Environment(\.sideways) private var sideways
+    @Environment(\.keyboardShowing) private var keyboardShowing
 
     var body: some View {
-        GeometryReader { geo in
-            let compact = geo.size.height < 620
-            VStack(spacing: compact ? 10 : 14) {
-                content(compact)
+        if sideways {
+            HStack(spacing: 14) {
+                display()
+                VStack(spacing: 8) {
+                    header()
+                    top(true)
+                    // While typing (Notes) the bottom row moves up, clear of
+                    // the keyboard, and nothing else moves. The two spacers
+                    // trade places, so the text field stays the same view
+                    // and keeps the keyboard.
+                    Spacer(minLength: 0).frame(maxHeight: keyboardShowing ? 0 : .infinity)
+                    bottom(true)
+                    Spacer(minLength: 0).frame(maxHeight: keyboardShowing ? .infinity : 0)
+                }
+                .frame(width: DeviceLayout.sideWidth)
+                .padding(.bottom, DeviceLayout.tabSwitchHeight)
+                .animation(.easeOut(duration: 0.25), value: keyboardShowing)
             }
             .padding(.horizontal, 18)
-            .padding(.bottom, 8)
-            .frame(maxWidth: 520)
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // There is no height to give the keyboard: it slides over the
+            // lower half instead of squeezing the screen.
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+        } else {
+            GeometryReader { geo in
+                let compact = geo.size.height < 620
+                VStack(spacing: compact ? 10 : 14) {
+                    header()
+                    top(compact)
+                    display()
+                    bottom(compact)
+                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 8)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
+}
+
+extension DeviceScreen where Top == EmptyView {
+    /// A screen without a control row above the display (Notes).
+    init(@ViewBuilder header: @escaping () -> Header,
+         @ViewBuilder display: @escaping () -> Display,
+         @ViewBuilder bottom: @escaping (_ compact: Bool) -> Bottom) {
+        self.init(header: header, top: { _ in EmptyView() }, display: display, bottom: bottom)
+    }
+}
+
+private struct KeyboardShowingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// The on-screen keyboard is up (set by MainAppView).
+    var keyboardShowing: Bool {
+        get { self[KeyboardShowingKey.self] }
+        set { self[KeyboardShowingKey.self] = newValue }
+    }
+}
+
+private struct SidewaysKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// The display sits beside the controls (set by MainAppView): an
+    /// iPhone on its side, or a wide iPad or unfolded iPhone window.
+    var sideways: Bool {
+        get { self[SidewaysKey.self] }
+        set { self[SidewaysKey.self] = newValue }
+    }
+}
+
+/// Sizes the screens and the tab switch share in landscape.
+enum DeviceLayout {
+    /// Whether the display goes beside the controls in a window of this
+    /// size. `compactHeight` is an iPhone on its side.
+    static func sideways(_ size: CGSize, compactHeight: Bool) -> Bool {
+        compactHeight || (size.width >= 700 && size.width > size.height * 1.1)
+    }
+
+    /// How much larger than on an iPhone everything is drawn, so the
+    /// device fills an iPad or an unfolded iPhone instead of sitting small
+    /// in the middle. 1 on every ordinary iPhone.
+    static func scale(for size: CGSize, sideways: Bool) -> CGFloat {
+        guard size.width > 0, size.height > 0 else { return 1 }
+        let fit = sideways ? min(size.width / 760, size.height / 430)
+                           : min(size.width / 430, size.height / 880)
+        return min(1.8, max(1, fit))
+    }
+
+    /// Width of the controls column: the content width of the narrowest
+    /// iPhone held upright, so every control row fits as it does there.
+    static let sideWidth: CGFloat = 339
+    /// Room the tab switch takes at the bottom of that column.
+    static let tabSwitchHeight: CGFloat = 66
 }
 
 // MARK: - Click
@@ -592,6 +693,9 @@ struct RockerSwitch: View {
 struct SlideSelector: View {
     @Binding var selection: Int
     let titles: [String]
+    /// What VoiceOver reads for each option, when the title is an
+    /// abbreviation ("5m").
+    var spokenTitles: [String]? = nil
     var icons: [String]? = nil
     let material: DeviceMaterial
     var height: CGFloat = 44
@@ -612,7 +716,8 @@ struct SlideSelector: View {
                     .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 1))
                     .background(Capsule().fill(material.button.shaded(0.42)).offset(y: 3))
                     .shadow(color: .black.opacity(0.35), radius: 3, y: 3)
-                    .padding(4)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 3)
                     .frame(width: slot)
                     .offset(x: slot * CGFloat(selection))
 
@@ -620,7 +725,11 @@ struct SlideSelector: View {
                     ForEach(titles.indices, id: \.self) { i in
                         label(i)
                             .foregroundStyle(material.glyph.opacity(i == selection ? 1 : 0.5))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            // Each label keeps to its own slot: a long one
+                            // ("15 dtk") shrinks instead of touching the next.
+                            .padding(.horizontal, 4)
+                            .frame(width: slot)
+                            .frame(maxHeight: .infinity)
                             .contentShape(Rectangle())
                             .onTapGesture { choose(i) }
                     }
@@ -631,7 +740,7 @@ struct SlideSelector: View {
         .opacity(isEnabled ? 1 : 0.45)
         .accessibilityElement()
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(titles.indices.contains(selection) ? titles[selection] : "")
+        .accessibilityValue(spoken(selection))
         .accessibilityAdjustableAction { dir in
             choose(dir == .increment ? min(titles.count - 1, selection + 1) : max(0, selection - 1))
         }
@@ -648,8 +757,13 @@ struct SlideSelector: View {
             Text(titles[i])
                 .font(.system(size: fontSize, weight: .bold, design: .rounded))
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
         }
+    }
+
+    private func spoken(_ i: Int) -> String {
+        if let spokenTitles, spokenTitles.indices.contains(i) { return spokenTitles[i] }
+        return titles.indices.contains(i) ? titles[i] : ""
     }
 
     private func choose(_ i: Int) {
@@ -751,8 +865,10 @@ enum PixelFont {
     }
 }
 
-/// Text in the 8-bit font. `pixel` is the size of one square; give
-/// `maxWidth` to shrink it so the text fits. "\n" starts a new line.
+/// Text in the 8-bit font. `pixel` is the size of one square: the largest
+/// it is drawn. It shrinks to fit `maxWidth` when that is given, and
+/// otherwise the space it is offered, so a long translation is never cut
+/// off or pushed off the screen. "\n" starts a new line.
 struct PixelText: View {
     let text: String
     var pixel: CGFloat = 3
@@ -783,8 +899,22 @@ struct PixelText: View {
         return max(1, (p * 2).rounded(.down) / 2)
     }
 
+    /// Smaller sizes to fall back on, largest first, in crisp half points.
+    private var sizes: [CGFloat] {
+        let largest = square
+        return Array(stride(from: largest, through: 1, by: -0.5))
+    }
+
     var body: some View {
-        if canDraw { drawn } else { typed }
+        if !canDraw {
+            typed
+        } else if maxWidth != nil {
+            drawn(square)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                ForEach(sizes, id: \.self) { drawn($0) }
+            }
+        }
     }
 
     /// The same readout in a system font, about as tall, with the same glow.
@@ -800,8 +930,7 @@ struct PixelText: View {
             .accessibilityLabel(text.replacingOccurrences(of: "\n", with: " "))
     }
 
-    private var drawn: some View {
-        let p = square
+    private func drawn(_ p: CGFloat) -> some View {
         let lines = self.lines
         let widths = lines.map { CGFloat(PixelFont.columns($0)) * p }
         let width = widths.max() ?? 0
@@ -1207,7 +1336,8 @@ struct PaperScreenBackground: View {
                     return CGFloat((seed >> 33) % 10_000) / 10_000
                 }
                 var grain = Path()
-                let count = Int(size.width * size.height / 90)
+                // A screen squeezed to nothing has no grain (and no negative count).
+                let count = max(0, Int(max(0, size.width) * max(0, size.height) / 90))
                 for _ in 0..<count {
                     grain.addRect(CGRect(x: next() * size.width, y: next() * size.height, width: 0.8, height: 0.8))
                 }

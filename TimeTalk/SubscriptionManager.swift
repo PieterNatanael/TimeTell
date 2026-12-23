@@ -188,6 +188,9 @@ final class SubscriptionManager: ObservableObject {
     private func markTipped() {
         hasTipped = true
         UserDefaults.standard.set(true, forKey: Keys.hasTipped)
+        // Save the Supporter flag right away, not after the purchase has
+        // been finished with Apple: views read it from there.
+        publishSupporter()
     }
 
     private func publishSupporter() {

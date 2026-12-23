@@ -34,9 +34,9 @@ struct NotesView: View {
 
     var body: some View {
         let m = theme.material
-        DeviceScreen { _ in
+        DeviceScreen {
             ScreenHeader(title: String(localized: "Notes"))
-
+        } display: {
             VStack(spacing: 0) {
                 HStack {
                     DisplayPill(text: String(localized: "\(viewModel.openNotes.count) open"), light: viewModel.openNotes.isEmpty ? nil : .on)
@@ -65,7 +65,7 @@ struct NotesView: View {
                 }
             }
             .deviceDisplay(m)
-
+        } bottom: { _ in
             inputArea(m)
         }
         .background(theme.backgroundGradient.ignoresSafeArea())

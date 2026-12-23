@@ -47,4 +47,39 @@ final class LanguageTests: XCTestCase {
             XCTAssertNotEqual(bundle.localizedString(forKey: "%lld rounds", value: nil, table: nil), "%lld rounds", language)
         }
     }
+
+    /// What the countdown and the clock say has to be in the voice's language.
+    func testCountdownAndClockPhrasesAreTranslated() throws {
+        for language in translations {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"), language)
+            let bundle = try XCTUnwrap(Bundle(path: path))
+            for key in ["%@ left", "It's %@", "Time's up", "Ends %@", "Clock", "tap to hear the time"] {
+                let text = bundle.localizedString(forKey: key, value: nil, table: nil)
+                XCTAssertNotEqual(text, key, "\(language): \(key)")
+                XCTAssertEqual(text.components(separatedBy: "%@").count, key.components(separatedBy: "%@").count,
+                               "\(language): \(key) keeps its blank")
+            }
+        }
+    }
+
+    /// Siri's phrases: the same seven in every language, each naming the app.
+    func testSiriPhrasesExistInEveryLanguage() throws {
+        let english = try phrases(in: "en")
+        XCTAssertEqual(english.count, 7)
+        for language in translations {
+            let translated = try phrases(in: language)
+            XCTAssertEqual(Set(translated.keys), Set(english.keys), language)
+            XCTAssertEqual(Set(translated.values).count, translated.count, "\(language): no two phrases alike")
+            for (key, phrase) in translated {
+                XCTAssertTrue(phrase.contains("${applicationName}"), "\(language): \(phrase)")
+                XCTAssertEqual(phrase.contains("${mode}"), key.contains("${mode}"), "\(language): \(phrase)")
+            }
+        }
+    }
+
+    private func phrases(in language: String) throws -> [String: String] {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "AppShortcuts", ofType: "strings", inDirectory: nil,
+                                                  forLocalization: language), language)
+        return try XCTUnwrap(NSDictionary(contentsOfFile: path) as? [String: String], language)
+    }
 }

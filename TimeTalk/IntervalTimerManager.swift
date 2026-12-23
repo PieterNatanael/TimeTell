@@ -26,6 +26,10 @@ import UIKit
 
 final class IntervalTimerManager: ObservableObject {
 
+    /// The Chime tab's timer. One for the whole app, so Siri and Shortcuts
+    /// can stop the session the screen shows.
+    static let shared = IntervalTimerManager()
+
     // MARK: - Settings
 
     static let minimumInterval = 5
@@ -58,6 +62,12 @@ final class IntervalTimerManager: ObservableObject {
 
     var playChime: () -> Void = {}
     var speak: (String) -> Void = { _ in }
+    /// The soft tick that counts in a chime (see ChimeOptions).
+    var playTick: () -> Void = {}
+    /// The two Chime options from Settings, read as the session runs, so
+    /// a change there applies right away.
+    var countsIn: () -> Bool = { ChimeOptions.countIn }
+    var voiceOn: () -> Bool = { ChimeOptions.voice }
     /// Running seconds before a session stops by itself (see AutoStop).
     /// Read at Start, so a change in Settings applies to the next session.
     var autoStopSeconds: () -> Int = { AutoStop.current().limit }
@@ -70,15 +80,19 @@ final class IntervalTimerManager: ObservableObject {
     private var ticker: DispatchSourceTimer?
     private var sessionLimit = AutoStop.hardLimit
     private var warned = false
+    /// The elapsed second that last got a count-in tick, so each gets one.
+    private var lastTickAt = -1
 
     private let speech = AVSpeechSynthesizer()
 
-    // One engine plays the silent keep-alive loop and the bell.
+    // One engine plays the silent keep-alive loop, the bell and the ticks.
     private let audioEngine = AVAudioEngine()
     private let silentNode = AVAudioPlayerNode()
     private let chimeNode = AVAudioPlayerNode()
+    private let tickNode = AVAudioPlayerNode()
     private var audioEngineReady = false
     private var chimeBuffers: [ChimeSound: AVAudioPCMBuffer] = [:]
+    private lazy var tickBuffer = ChimeSound.tickBuffer(format: Self.format)
     private var observers: [NSObjectProtocol] = []
 
     private static let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
@@ -88,6 +102,7 @@ final class IntervalTimerManager: ObservableObject {
     init(now: @escaping () -> Date = Date.init) {
         self.now = now
         playChime = { [weak self] in self?.ring() }
+        playTick = { [weak self] in self?.tock() }
         speak = { [weak self] text in self?.say(text) }
         observeAudioInterruptions()
     }
@@ -147,6 +162,7 @@ final class IntervalTimerManager: ObservableObject {
         accumulated = 0
         elapsed = 0
         intervalCount = 0
+        lastTickAt = -1
         secondsRemaining = intervalSeconds
     }
 
@@ -186,6 +202,13 @@ final class IntervalTimerManager: ObservableObject {
         let position = plan.position(at: total)
         if position.remaining != secondsRemaining { secondsRemaining = position.remaining }
 
+        // Count in the chime: a soft tick on each of its last seconds.
+        if total != lastTickAt, ChimeOptions.ticks(remaining: position.remaining, partLength: position.length),
+           countsIn() {
+            lastTickAt = total
+            playTick()
+        }
+
         let count = position.partsDone
         var phrases: [String] = []
         var chimed = false
@@ -202,7 +225,8 @@ final class IntervalTimerManager: ObservableObject {
                                           tolerance: Self.lateTolerance) {
             phrases.append(warning)
         }
-        guard !phrases.isEmpty else { return }
+        // With the voice off, the chime does all the telling.
+        guard !phrases.isEmpty, voiceOn() else { return }
         let text = phrases.joined(separator: ". ")
         if chimed {
             // Speak once the chime has rung.
@@ -243,11 +267,14 @@ final class IntervalTimerManager: ObservableObject {
         accumulated = 0
         elapsed = 0
         intervalCount = 0
+        lastTickAt = -1
         secondsRemaining = intervalSeconds
         ScreenAwake.release(self)
 
         playChime()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.speak(text) }
+        if voiceOn() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.speak(text) }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
             guard let self, !self.isRunning, !self.isPaused else { return }
             self.stopKeepAlive()
@@ -307,6 +334,13 @@ final class IntervalTimerManager: ObservableObject {
         chimeNode.play()
     }
 
+    private func tock() {
+        guard let tickBuffer, audioEngine.isRunning else { return }
+        tickNode.stop()
+        tickNode.scheduleBuffer(tickBuffer, at: nil)
+        tickNode.play()
+    }
+
     private func say(_ text: String) {
         // Speed and voice come from Settings (see SpeechVoice in Extras.swift).
         speech.speak(SpeechVoice.utterance(text))
@@ -319,8 +353,10 @@ final class IntervalTimerManager: ObservableObject {
         if !audioEngineReady {
             audioEngine.attach(silentNode)
             audioEngine.attach(chimeNode)
+            audioEngine.attach(tickNode)
             audioEngine.connect(silentNode, to: audioEngine.mainMixerNode, format: format)
             audioEngine.connect(chimeNode, to: audioEngine.mainMixerNode, format: format)
+            audioEngine.connect(tickNode, to: audioEngine.mainMixerNode, format: format)
             audioEngineReady = true
         }
 
@@ -344,6 +380,7 @@ final class IntervalTimerManager: ObservableObject {
     private func stopKeepAlive() {
         silentNode.stop()
         chimeNode.stop()
+        tickNode.stop()
         audioEngine.stop()
     }
 
@@ -439,6 +476,30 @@ struct ChimeSessionSummary: Equatable {
     static func duration(_ seconds: Int) -> String {
         let h = seconds / 3600, m = seconds / 60 % 60, s = seconds % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+}
+
+// MARK: - Chime options
+
+/// Two choices for the Chime tab, set in Settings. Both are for everyone.
+enum ChimeOptions {
+    static let countInKey = "Chime.countIn"
+    static let voiceKey = "Chime.voice"
+
+    /// Ticks this many seconds before each chime: "tick, tick, tick, ding".
+    static let countInSeconds = 3
+    /// Shorter parts get no ticks: they would tick nearly all the time.
+    static let shortestCountedPart = 10
+
+    /// Tick the last three seconds before each chime. Off unless chosen.
+    static var countIn: Bool { UserDefaults.standard.bool(forKey: countInKey) }
+    /// Say "Round 2", "Rest", "All 8 rounds done" with the chime. On
+    /// unless switched off, for people who only want the chime.
+    static var voice: Bool { UserDefaults.standard.object(forKey: voiceKey) as? Bool ?? true }
+
+    /// Whether a second with `remaining` seconds left in its part gets a tick.
+    static func ticks(remaining: Int, partLength: Int) -> Bool {
+        partLength >= shortestCountedPart && (1...countInSeconds).contains(remaining)
     }
 }
 
@@ -543,7 +604,19 @@ enum ChimeSound: String, CaseIterable, Identifiable {
     var duration: Double { recipe.duration }
 
     func buffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
-        let recipe = self.recipe
+        Self.render(recipe, format: format)
+    }
+
+    /// The soft tick that counts in a chime (see ChimeOptions): one short
+    /// knock, well below the chime so it never startles.
+    static func tickBuffer(format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        render(Recipe(fundamental: 1_150,
+                      partials: [(1.0, 1.0, 0.028), (2.3, 0.35, 0.014)],
+                      attack: 0.001, duration: 0.16, loudness: 0.45),
+               format: format)
+    }
+
+    private static func render(_ recipe: Recipe, format: AVAudioFormat) -> AVAudioPCMBuffer? {
         let sampleRate = format.sampleRate
         let frames = AVAudioFrameCount(recipe.duration * sampleRate)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
@@ -574,7 +647,7 @@ enum ChimeSound: String, CaseIterable, Identifiable {
             loudest = max(loudest, abs(channel[i]))
         }
         if loudest > 0 {
-            let gain = Self.peak * recipe.loudness / loudest
+            let gain = peak * recipe.loudness / loudest
             for i in 0..<Int(frames) { channel[i] *= gain }
         }
         return buffer

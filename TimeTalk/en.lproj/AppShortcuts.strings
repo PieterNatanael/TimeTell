@@ -1,0 +1,8 @@
+/* What people can say to Siri. See Shortcuts.swift. */
+"Start the timer in ${applicationName}" = "Start the timer in ${applicationName}";
+"Start ${mode} in ${applicationName}" = "Start ${mode} in ${applicationName}";
+"Start a ${mode} in ${applicationName}" = "Start a ${mode} in ${applicationName}";
+"Start the chime in ${applicationName}" = "Start the chime in ${applicationName}";
+"Start ${applicationName} chime" = "Start ${applicationName} chime";
+"Stop ${applicationName}" = "Stop ${applicationName}";
+"Stop the timer in ${applicationName}" = "Stop the timer in ${applicationName}";

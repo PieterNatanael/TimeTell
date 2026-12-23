@@ -10,7 +10,7 @@ import StoreKit
 
 struct IntervalTimerView: View {
 
-    @StateObject private var manager = IntervalTimerManager()
+    @ObservedObject private var manager = IntervalTimerManager.shared
     @EnvironmentObject var subscriptionManager: SubscriptionManager
     @CurrentTheme private var theme
     @CurrentClockFace private var clockFace
@@ -112,10 +112,13 @@ struct IntervalTimerView: View {
 
     var body: some View {
         let m = theme.material
-        DeviceScreen { compact in
+        DeviceScreen {
             ScreenHeader(title: String(localized: "Chime"))
+        } top: { compact in
             topRow(m, compact: compact).frame(height: compact ? 96 : 112)
+        } display: {
             display(m)
+        } bottom: { compact in
             bottomRow(m, compact: compact).frame(height: compact ? 110 : 132)
         }
         .background(theme.backgroundGradient.ignoresSafeArea())
@@ -126,6 +129,12 @@ struct IntervalTimerView: View {
                 .environmentObject(subscriptionManager)
         }
         .onAppear(perform: syncWheels)
+        // A request made before this screen was up is still waiting here.
+        .onReceive(AppRouter.shared.$chimeStartRequested) { requested in
+            guard requested else { return }
+            AppRouter.shared.chimeStartRequested = false
+            startFromShortcut()
+        }
         .onChange(of: workRest) { _ in syncWheels() }
         .onChange(of: editingRest) { _ in syncWheels() }
         .onChange(of: timeWheel) { value in
@@ -488,13 +497,25 @@ struct IntervalTimerView: View {
         if isActive {
             endSession()
         } else {
-            showTipLine = false
-            summary = nil
-            manager.intervalSeconds = plan.work
-            manager.restSeconds = plan.rest
-            manager.totalRounds = rounds
-            manager.start()
+            start()
         }
+    }
+
+    private func start() {
+        guard planIsValid else { return }
+        showTipLine = false
+        summary = nil
+        manager.intervalSeconds = plan.work
+        manager.restSeconds = plan.rest
+        manager.totalRounds = rounds
+        manager.start()
+    }
+
+    /// Siri or a shortcut asked for the chime: a session that is running
+    /// starts over, as "start" asks.
+    private func startFromShortcut() {
+        if isActive { manager.stop() }
+        start()
     }
 
     private func pauseOrResume() {

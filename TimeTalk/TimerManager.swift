@@ -4,9 +4,16 @@
 //
 //  Created by Pieter Yoshua Natanael on 15/02/25.
 //
-//  The talking stopwatch on the TimeTell tab. Every 15 s, 30 s, 1 min or
-//  5 min (the user's choice) it says the elapsed time out loud
-//  ("1 minute and 30 seconds"). It can be paused and resumed.
+//  The talking timer on the TimeTell tab. It tells the time out loud in
+//  one of three ways (see TimeTellMode):
+//
+//  - Stopwatch: how long it has been ("1 minute and 30 seconds").
+//  - Countdown: how long is left ("5 minutes left"), then a chime and
+//    "Time's up".
+//  - Clock: what time it is ("It's 7:45"), on the clock's round marks.
+//
+//  How often it speaks is the user's choice, kept per mode. Sessions can
+//  be paused and resumed.
 //
 //  Elapsed time is measured from the start date, not by counting timer
 //  ticks, so it stays right even if iOS delays ticks or briefly suspends
@@ -18,17 +25,84 @@ import Foundation
 import AVFoundation
 import UIKit
 
+/// What the TimeTell tab tells.
+enum TimeTellMode: String, CaseIterable, Identifiable {
+    case stopwatch, countdown, clock
+
+    static let storageKey = "TimeTell.mode"
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .stopwatch: return String(localized: "Stopwatch")
+        case .countdown: return String(localized: "Countdown")
+        case .clock:     return String(localized: "Clock")
+        }
+    }
+
+    /// Icon on the Mode cap.
+    var symbol: String {
+        switch self {
+        case .stopwatch: return "stopwatch.fill"
+        case .countdown: return "hourglass"
+        case .clock:     return "clock.fill"
+        }
+    }
+
+    /// How often the time can be spoken, in seconds. Four per mode, so
+    /// they fit the selector on the smallest iPhone.
+    var intervalChoices: [Int] {
+        switch self {
+        case .stopwatch: return [15, 30, 60, 300]
+        case .countdown: return [30, 60, 300, 600]
+        case .clock:     return [300, 900, 1800, 3600]
+        }
+    }
+
+    var defaultInterval: Int {
+        switch self {
+        case .stopwatch: return 30
+        case .countdown: return 300
+        case .clock:     return 900
+        }
+    }
+
+    /// Each mode remembers its own interval. The stopwatch keeps the key
+    /// from before there were modes.
+    var intervalKey: String {
+        self == .stopwatch ? "TimeTell.announceEvery" : "TimeTell.announceEvery.\(rawValue)"
+    }
+
+    func savedInterval(defaults: UserDefaults = .standard) -> Int {
+        let saved = defaults.integer(forKey: intervalKey)
+        return intervalChoices.contains(saved) ? saved : defaultInterval
+    }
+}
+
 final class TimerManager: ObservableObject {
+
+    /// The TimeTell tab's timer. One for the whole app, so Siri and
+    /// Shortcuts can start and stop the same session the screen shows.
+    static let shared = TimerManager()
 
     // MARK: - Settings
 
-    /// How often the time can be spoken, in seconds.
-    static let intervalChoices = [15, 30, 60]
-    static let defaultInterval = 30
-    static let intervalKey = "TimeTell.announceEvery"
+    static let defaultInterval = TimeTellMode.stopwatch.defaultInterval
+    static let intervalKey = TimeTellMode.stopwatch.intervalKey
     /// A mark this many seconds late (e.g. the app was suspended) is skipped
     /// rather than announcing a time that is already wrong.
     static let lateTolerance = 5
+
+    /// Lengths the countdown's Time wheel steps through, in seconds:
+    /// every minute up to 10, then coarser, up to 3 hours.
+    static let countdownSteps: [Int] = {
+        var minutes = Array(1...10) + [12, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]
+        minutes += [75, 90, 105, 120, 150, 180]
+        return minutes.map { $0 * 60 }
+    }()
+    static let defaultCountdown = 15 * 60
+    static let countdownKey = "TimeTell.countdown"
 
     // MARK: - Published State
 
@@ -38,26 +112,72 @@ final class TimerManager: ObservableObject {
     @Published private(set) var isPaused: Bool = false
     /// The last session ended by itself (see AutoStop), not by Stop.
     @Published private(set) var stoppedAutomatically = false
+    /// The last countdown ran out: the display shows 00:00 until the next
+    /// session or a change of the time.
+    @Published private(set) var timeIsUp = false
 
-    /// How often the time is spoken, in seconds. Saved, and can change mid-session.
+    /// What is told: elapsed time, time left or the time of day. Saved.
+    /// It can't change during a session (see `setMode`).
+    @Published private(set) var mode: TimeTellMode
+
+    /// How often the time is spoken, in seconds. Saved per mode, and can
+    /// change mid-session.
     @Published var announceEvery: Int {
         didSet {
-            if !Self.intervalChoices.contains(announceEvery) { announceEvery = Self.defaultInterval }
-            UserDefaults.standard.set(announceEvery, forKey: Self.intervalKey)
+            if !mode.intervalChoices.contains(announceEvery) { announceEvery = mode.defaultInterval }
+            UserDefaults.standard.set(announceEvery, forKey: mode.intervalKey)
             // Count marks in the new unit from here on, so switching from
             // 5 min to 15 s doesn't announce a burst of missed marks.
             lastAnnouncedMark = elapsed / announceEvery
+            lastClockSlot = Self.clockSlot(for: now(), every: announceEvery, timeZone: timeZone)
+        }
+    }
+
+    /// Length of a countdown, in seconds. Saved. Set it before Start.
+    @Published var countdownSeconds: Int {
+        didSet {
+            let clamped = min(max(countdownSeconds, Self.countdownSteps[0]), Self.countdownSteps.last!)
+            if clamped != countdownSeconds { countdownSeconds = clamped }
+            UserDefaults.standard.set(countdownSeconds, forKey: Self.countdownKey)
+            // A new length clears the "Time's up" of the last countdown.
+            if !isActive && (timeIsUp || elapsed != 0) { resetTimer() }
         }
     }
 
     var minutes: Int { elapsed / 60 }
     var seconds: Int { elapsed % 60 }
 
+    /// Running or paused.
+    var isActive: Bool { isTimerRunning || isPaused }
+
+    /// Seconds left in a countdown (its full length before Start).
+    var remaining: Int { max(0, (isActive || timeIsUp ? goal : countdownSeconds) - elapsed) }
+
+    /// Changes the mode. Ignored during a session: a stopwatch can't turn
+    /// into a countdown half-way.
+    func setMode(_ new: TimeTellMode) {
+        guard new != mode, !isActive else { return }
+        resetTimer()
+        mode = new
+        UserDefaults.standard.set(new.rawValue, forKey: TimeTellMode.storageKey)
+        announceEvery = new.savedInterval()
+    }
+
     // MARK: - Private
 
     private let now: () -> Date
     /// Says a phrase out loud. Replaced in tests so nothing plays.
     var speak: (String) -> Void = { _ in }
+    /// Rings the chime when a countdown runs out. Replaced in tests.
+    var playChime: () -> Void = {}
+    /// Runs its block once the chime has rung, so "Time's up" comes after
+    /// it. Replaced in tests, where nothing rings.
+    var afterChime: (@escaping () -> Void) -> Void = { block in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: block)
+    }
+    /// The clock's time zone and 12- or 24-hour style. Replaced in tests.
+    var timeZone: TimeZone = .autoupdatingCurrent
+    var uses24HourClock: () -> Bool = { TimerManager.phoneUses24HourClock }
     /// Running seconds before a session stops by itself. Read at Start, so
     /// changing it in Settings applies to the next session.
     var autoStopSeconds: () -> Int = { AutoStop.current().limit }
@@ -67,6 +187,10 @@ final class TimerManager: ObservableObject {
     private var startDate: Date?
     private var accumulated: TimeInterval = 0
     private var lastAnnouncedMark = 0
+    /// The clock mark (see `clockSlot`) last spoken or skipped.
+    private var lastClockSlot = 0
+    /// Length of the running countdown, fixed at Start.
+    private var goal = 0
     private var ticker: DispatchSourceTimer?
 
     private let speechSynthesizer = AVSpeechSynthesizer()
@@ -74,6 +198,8 @@ final class TimerManager: ObservableObject {
     // Silent audio engine — keeps the app running in the background.
     private let audioEngine = AVAudioEngine()
     private let silentNode = AVAudioPlayerNode()
+    private let chimeNode = AVAudioPlayerNode()
+    private var chimeBuffers: [ChimeSound: AVAudioPCMBuffer] = [:]
     private var audioEngineReady = false
     private var observers: [NSObjectProtocol] = []
 
@@ -81,9 +207,15 @@ final class TimerManager: ObservableObject {
 
     init(now: @escaping () -> Date = Date.init) {
         self.now = now
-        let saved = UserDefaults.standard.integer(forKey: Self.intervalKey)
-        announceEvery = Self.intervalChoices.contains(saved) ? saved : Self.defaultInterval
+        let defaults = UserDefaults.standard
+        let mode = TimeTellMode(rawValue: defaults.string(forKey: TimeTellMode.storageKey) ?? "") ?? .stopwatch
+        self.mode = mode
+        announceEvery = mode.savedInterval(defaults: defaults)
+        let countdown = defaults.integer(forKey: Self.countdownKey)
+        countdownSeconds = countdown >= Self.countdownSteps[0] && countdown <= Self.countdownSteps.last!
+            ? countdown : Self.defaultCountdown
         speak = { [weak self] text in self?.say(text) }
+        playChime = { [weak self] in self?.ring() }
         observeAudioInterruptions()
     }
 
@@ -97,16 +229,24 @@ final class TimerManager: ObservableObject {
 
     func startTimer() {
         guard !isTimerRunning else { return }
-        if !isPaused {   // a new session, not a resume
-            sessionLimit = min(autoStopSeconds(), AutoStop.hardLimit)
+        let newSession = !isPaused
+        if newSession {
+            if timeIsUp || stoppedAutomatically { resetTimer() }
+            // A countdown ends at its own time; the others at the auto-stop time.
+            goal = countdownSeconds
+            sessionLimit = mode == .countdown ? AutoStop.hardLimit : min(autoStopSeconds(), AutoStop.hardLimit)
             warned = false
             stoppedAutomatically = false
+            timeIsUp = false
         }
         isTimerRunning = true
         isPaused = false
         startDate = now()
+        lastClockSlot = Self.clockSlot(for: now(), every: announceEvery, timeZone: timeZone)
         ScreenAwake.hold(self)
         startKeepAlive()
+        // A clock says the time right away: that's what Start asks for.
+        if newSession && mode == .clock { speak(clockPhrase(for: now())) }
 
         // Tick often so the display changes close to the real second boundary;
         // the value itself always comes from the clock.
@@ -118,11 +258,18 @@ final class TimerManager: ObservableObject {
     }
 
     func pauseTimer() {
+        // A clock has nothing to pause: Stop ends it.
+        guard isTimerRunning, mode != .clock else { return }
+        halt()
+        isPaused = true
+    }
+
+    /// Stops counting and talking, keeping the time so far.
+    private func halt() {
         guard isTimerRunning else { return }
         if let startDate { accumulated += now().timeIntervalSince(startDate) }
         startDate = nil
         isTimerRunning = false
-        isPaused = true
         ticker?.cancel()
         ticker = nil
         ScreenAwake.release(self)
@@ -130,39 +277,90 @@ final class TimerManager: ObservableObject {
     }
 
     func resetTimer() {
-        pauseTimer()
+        halt()
         isPaused = false
         accumulated = 0
         lastAnnouncedMark = 0
         elapsed = 0
         stoppedAutomatically = false
+        timeIsUp = false
+    }
+
+    /// Starts a new session as Siri or a shortcut asks for it: in another
+    /// mode or with another countdown length when one is given. A session
+    /// that is running makes way for it.
+    func startFresh(mode: TimeTellMode? = nil, countdownSeconds: Int? = nil) {
+        resetTimer()
+        if let mode { setMode(mode) }
+        if let countdownSeconds { self.countdownSeconds = countdownSeconds }
+        startTimer()
+    }
+
+    /// Says the time now, whatever the mode: on a tap or long press of the
+    /// clock, or from VoiceOver. Nothing to say on a stopwatch at zero.
+    func sayNow() {
+        switch mode {
+        case .clock:
+            speak(clockPhrase(for: now()))
+        case .countdown:
+            if timeIsUp {
+                speak(Self.timeIsUpPhrase)
+            } else if let phrase = Self.remainingPhrase(for: remaining) {
+                speak(phrase)
+            }
+        case .stopwatch:
+            if let phrase = Self.spokenPhrase(for: elapsed) { speak(phrase) }
+        }
     }
 
     // MARK: - Time Logic
 
-    /// Re-reads the clock, updates `elapsed` and speaks when a 30-second mark is crossed.
+    /// Re-reads the clock, updates `elapsed` and speaks when a mark is crossed.
     func tick() {
         guard isTimerRunning, let startDate else { return }
-        let total = Int(accumulated + now().timeIntervalSince(startDate))
+        let date = now()
+        let previous = elapsed
+        let total = Int(accumulated + date.timeIntervalSince(startDate))
         if total != elapsed { elapsed = total }
 
+        if mode == .countdown && total >= goal {
+            finishCountdown()
+            return
+        }
         if total >= sessionLimit {
             speak(AutoStop.stoppedPhrase(after: total))
-            pauseTimer()
-            isPaused = false   // the session is over; Start begins a new one
+            halt()   // the session is over; Start begins a new one
             stoppedAutomatically = true
             return
         }
 
         // One utterance per tick: the speaker skips a phrase while talking.
         var phrases: [String] = []
-        let mark = total / announceEvery
-        if mark > lastAnnouncedMark {
-            lastAnnouncedMark = mark
-            let markSeconds = mark * announceEvery
-            if total - markSeconds <= Self.lateTolerance,
-               let phrase = Self.spokenPhrase(for: markSeconds) {
+        switch mode {
+        case .stopwatch:
+            let mark = total / announceEvery
+            if mark > lastAnnouncedMark {
+                lastAnnouncedMark = mark
+                let markSeconds = mark * announceEvery
+                if total - markSeconds <= Self.lateTolerance,
+                   let phrase = Self.spokenPhrase(for: markSeconds) {
+                    phrases.append(phrase)
+                }
+            }
+        case .countdown:
+            if let left = Self.countdownMark(from: previous, to: total, goal: goal, every: announceEvery,
+                                             tolerance: Self.lateTolerance),
+               let phrase = Self.remainingPhrase(for: left) {
                 phrases.append(phrase)
+            }
+        case .clock:
+            let slot = Self.clockSlot(for: date, every: announceEvery, timeZone: timeZone)
+            if slot > lastClockSlot {
+                lastClockSlot = slot
+                let mark = Self.clockMark(slot: slot, every: announceEvery, timeZone: timeZone, near: date)
+                if date.timeIntervalSince(mark) <= Double(Self.lateTolerance) {
+                    phrases.append(clockPhrase(for: mark))
+                }
             }
         }
         if let warning = AutoStop.warning(at: total, limit: sessionLimit, alreadyWarned: &warned,
@@ -171,6 +369,135 @@ final class TimerManager: ObservableObject {
         }
         if !phrases.isEmpty { speak(phrases.joined(separator: ". ")) }
     }
+
+    /// The countdown has run out: a chime, "Time's up", and the session is
+    /// over. The audio keeps going a few seconds so the chime rings out.
+    private func finishCountdown() {
+        ticker?.cancel()
+        ticker = nil
+        startDate = nil
+        accumulated = 0
+        isTimerRunning = false
+        isPaused = false
+        elapsed = goal
+        timeIsUp = true
+        ScreenAwake.release(self)
+
+        playChime()
+        afterChime { [weak self] in self?.speak(Self.timeIsUpPhrase) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self, !self.isActive else { return }
+            self.stopKeepAlive()
+        }
+    }
+
+    // MARK: - Countdown
+
+    static var timeIsUpPhrase: String { String(localized: "Time's up") }
+
+    /// The time left to say when a countdown goes from `previous` to
+    /// `total` elapsed seconds: at every round `every` of time left
+    /// ("10 minutes left", "5 minutes left"), and always at one minute.
+    /// Nil between marks, and for a mark that is already too old.
+    static func countdownMark(from previous: Int, to total: Int, goal: Int, every: Int, tolerance: Int) -> Int? {
+        guard total > previous, total < goal, every > 0 else { return nil }
+        // Marks are counted in time left; `at` is the elapsed second of one.
+        var latest: Int?
+        let left = (goal - total + every - 1) / every * every   // the round mark just reached or passed
+        for mark in [left, 60] where mark > 0 && mark < goal {
+            let at = goal - mark
+            if at > previous && at <= total { latest = max(latest ?? at, at) }
+        }
+        guard let latest, total - latest <= tolerance else { return nil }
+        return goal - latest
+    }
+
+    /// "5 minutes left", "1 minute and 30 seconds left". In the app's other
+    /// languages the duration is worded by iOS and the rest by the app.
+    static func remainingPhrase(for seconds: Int, language: String = AppLanguage.code) -> String? {
+        guard let time = spokenPhrase(for: seconds, language: language) else { return nil }
+        return String(localized: "\(time) left")
+    }
+
+    // MARK: - Clock
+
+    /// Whether the phone shows 19:45 rather than 7:45 PM.
+    static var phoneUses24HourClock: Bool {
+        let format = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .autoupdatingCurrent) ?? ""
+        return !format.contains("a")
+    }
+
+    /// Which `every`-second stretch of the local day `date` is in. It goes
+    /// up by one at each round clock time (7:00, 7:15, 7:30…).
+    static func clockSlot(for date: Date, every: Int, timeZone: TimeZone) -> Int {
+        let local = date.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: date))
+        return Int((local / Double(max(1, every))).rounded(.down))
+    }
+
+    /// The round clock time at which `slot` began.
+    static func clockMark(slot: Int, every: Int, timeZone: TimeZone, near date: Date) -> Date {
+        Date(timeIntervalSince1970: Double(slot * every) - Double(timeZone.secondsFromGMT(for: date)))
+    }
+
+    /// How far `date` is into its stretch, 0…1, for the ring.
+    static func clockProgress(at date: Date, every: Int, timeZone: TimeZone) -> Double {
+        let local = date.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: date))
+        let length = Double(max(1, every))
+        return local.truncatingRemainder(dividingBy: length) / length
+    }
+
+    /// "It's 7:45 PM", or "It's 19:45" on a 24-hour phone. The time is
+    /// written as the app's language writes it, so its voice reads it right.
+    static func clockPhrase(for date: Date, language: String = AppLanguage.code,
+                            timeZone: TimeZone = .autoupdatingCurrent, uses24Hour: Bool) -> String {
+        let locale = Locale(identifier: language)
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: uses24Hour ? "Hmm" : "hmma",
+                                                        options: 0, locale: locale)
+        return String(localized: "It's \(formatter.string(from: date))")
+    }
+
+    func clockPhrase(for date: Date) -> String {
+        Self.clockPhrase(for: date, timeZone: timeZone, uses24Hour: uses24HourClock())
+    }
+
+    /// The time of day for the display, digits only: "7:45" or "19:45".
+    static func clockDisplay(for date: Date, timeZone: TimeZone = .autoupdatingCurrent, uses24Hour: Bool) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = uses24Hour ? "HH:mm" : "h:mm"
+        return formatter.string(from: date)
+    }
+
+    /// "AM" or "PM" in the app's language, or "" on a 24-hour phone.
+    static func clockPeriod(for date: Date, language: String = AppLanguage.code,
+                            timeZone: TimeZone = .autoupdatingCurrent, uses24Hour: Bool) -> String {
+        guard !uses24Hour else { return "" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: language)
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "a"
+        return formatter.string(from: date)
+    }
+
+    /// "8:15 PM" or "20:15", as the app's language writes it: when a
+    /// countdown ends, for the display.
+    static func clockLabel(for date: Date, language: String = AppLanguage.code,
+                           timeZone: TimeZone = .autoupdatingCurrent,
+                           uses24Hour: Bool = phoneUses24HourClock) -> String {
+        let locale = Locale(identifier: language)
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.dateFormat = DateFormatter.dateFormat(fromTemplate: uses24Hour ? "Hmm" : "hmma",
+                                                        options: 0, locale: locale)
+        return formatter.string(from: date)
+    }
+
+    // MARK: - Phrases
 
     /// "30 seconds", "1 minute", "2 minutes and 30 seconds", "1 hour, 5 minutes".
     /// In the app's other languages, as iOS words a duration there.
@@ -204,9 +531,20 @@ final class TimerManager: ObservableObject {
         return main.isEmpty ? secondsPart : "\(main) and \(secondsPart)"
     }
 
-    /// "15s", "30s", "1 min" for the interval picker.
+    /// "15s", "30s", "1 min", "1h": an interval as in "speaks every 5 min".
     static func intervalLabel(_ seconds: Int) -> String {
-        seconds < 60 ? String(localized: "\(seconds)s") : String(localized: "\(seconds / 60) min")
+        if seconds < 60 { return String(localized: "\(seconds)s") }
+        if seconds % 3600 == 0 { return String(localized: "\(seconds / 3600)h") }
+        return String(localized: "\(seconds / 60) min")
+    }
+
+    /// "15s", "30s", "1m", "5m", "1h": as short as it gets, for the selector.
+    static func shortIntervalLabel(_ seconds: Int) -> String {
+        // Its own entry in the translations: some languages write seconds
+        // shorter here ("15d") than in a sentence ("15 dtk").
+        if seconds < 60 { return String(localized: "seconds.short", defaultValue: "\(seconds)s") }
+        if seconds % 3600 == 0 { return String(localized: "\(seconds / 3600)h") }
+        return String(localized: "\(seconds / 60)m")
     }
 
     /// Elapsed time for the display: "07:30", or "1:07:30" after an hour.
@@ -223,14 +561,29 @@ final class TimerManager: ObservableObject {
         speechSynthesizer.speak(SpeechVoice.utterance(text))
     }
 
+    /// The chime chosen in Settings, when a countdown runs out.
+    private func ring() {
+        let sound = ChimeSound.current()
+        if chimeBuffers[sound] == nil { chimeBuffers[sound] = sound.buffer(format: Self.format) }
+        guard let buffer = chimeBuffers[sound] else { return }
+        if !audioEngine.isRunning { startKeepAlive() }
+        chimeNode.stop()
+        chimeNode.scheduleBuffer(buffer, at: nil)
+        chimeNode.play()
+    }
+
+    private static let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)!
+
     // MARK: - Keep-Alive (silent audio loop)
 
     private func startKeepAlive() {
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1) else { return }
+        let format = Self.format
 
         if !audioEngineReady {
             audioEngine.attach(silentNode)
+            audioEngine.attach(chimeNode)
             audioEngine.connect(silentNode, to: audioEngine.mainMixerNode, format: format)
+            audioEngine.connect(chimeNode, to: audioEngine.mainMixerNode, format: format)
             audioEngineReady = true
         }
 
@@ -253,6 +606,7 @@ final class TimerManager: ObservableObject {
 
     private func stopKeepAlive() {
         silentNode.stop()
+        chimeNode.stop()
         audioEngine.stop()
         // The session is left active on purpose: it mixes with other audio, so
         // there is nothing to hand back, and deactivating it would also stop

@@ -17,6 +17,8 @@ struct SettingsView: View {
     @AppStorage(ChimeSound.storageKey) private var chimeSoundID = ChimeSound.bell.rawValue
     @AppStorage(AutoStop.storageKey) private var autoStop: AutoStop = AutoStop.defaultChoice
     @AppStorage(ScreenAwake.storageKey) private var keepScreenOn = true
+    @AppStorage(ChimeOptions.countInKey) private var chimeCountIn = false
+    @AppStorage(ChimeOptions.voiceKey) private var chimeVoice = true
     @Environment(\.dismiss) private var dismiss
 
     @State private var showSupport = false
@@ -37,6 +39,7 @@ struct SettingsView: View {
                 appearanceSection
                 voiceSection
                 timersSection
+                chimeSection
                 tipsSection
                 supportSection
                 helpSection
@@ -224,23 +227,53 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Chime
+
+    private var chimeSection: some View {
+        Section {
+            Toggle(isOn: $chimeVoice) {
+                Label("Voice with the chime", systemImage: "waveform")
+            }
+            Toggle(isOn: $chimeCountIn) {
+                Label("Tick the last 3 seconds", systemImage: "metronome")
+            }
+        } header: {
+            Text("Chime")
+        } footer: {
+            Text("Turn off the voice to hear only the chime, without \"Round 2\" or \"Rest\".\n\nThe ticks tell you a chime is coming: three soft ticks, then the chime. Intervals shorter than 10 seconds have no ticks.")
+        }
+    }
+
     // MARK: - Tips
 
     private var tipsSection: some View {
         Section("Tips") {
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Tap the clock to pause")
-                    Text("On the TimeTell and Chime tabs, tap the clock to pause. Tap it again to carry on. Stop ends the session.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-            } icon: {
-                Image(systemName: "hand.tap")
-                    .foregroundColor(theme.highlight)
-            }
-            .accessibilityElement(children: .combine)
+            tip("Tap the clock to pause", systemImage: "hand.tap",
+                "On the TimeTell and Chime tabs, tap the clock to pause. Tap it again to carry on. Stop ends the session.")
+            tip("Three ways to tell time", systemImage: "square.stack.3d.up",
+                "The Mode button on the TimeTell tab switches between Stopwatch (time passed), Countdown (time left) and Clock (the time of day).")
+            tip("Hear the time now", systemImage: "hand.tap.fill",
+                "Touch and hold the clock on the TimeTell tab to hear the time right away. In Clock mode a tap is enough.")
+            tip("Turn your iPhone sideways", systemImage: "rectangle.landscape.rotate",
+                "The display grows large, like a desk clock, with the controls beside it.")
+            tip("Ask Siri", systemImage: "mic",
+                "Say \"Start a countdown in Time Tell\" or \"Stop Time Tell\". You'll also find these actions in the Shortcuts app.")
         }
+    }
+
+    private func tip(_ title: LocalizedStringKey, systemImage: String, _ text: LocalizedStringKey) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(text)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        } icon: {
+            Image(systemName: systemImage)
+                .foregroundColor(theme.highlight)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Developer (Xcode builds only)

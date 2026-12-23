@@ -15,15 +15,24 @@ final class IntervalTimerTests: XCTestCase {
 
     private var clock = Date(timeIntervalSinceReferenceDate: 1_000_000)
     private var chimes = 0
+    private var ticks = 0
+    private var countIn = false
+    private var voice = true
     private var spoken: [String] = []
     private var manager: IntervalTimerManager!
 
     override func setUp() {
         super.setUp()
         chimes = 0
+        ticks = 0
+        countIn = false
+        voice = true
         spoken = []
         manager = IntervalTimerManager(now: { [unowned self] in self.clock })
         manager.playChime = { [unowned self] in self.chimes += 1 }
+        manager.playTick = { [unowned self] in self.ticks += 1 }
+        manager.countsIn = { [unowned self] in self.countIn }
+        manager.voiceOn = { [unowned self] in self.voice }
         manager.speak = { [unowned self] in self.spoken.append($0) }
         manager.autoStopSeconds = { AutoStop.hardLimit }
         manager.intervalSeconds = 30
@@ -272,6 +281,117 @@ final class IntervalTimerTests: XCTestCase {
         XCTAssertTrue(tabata.position(at: 25) == (1, 10, 5))
         XCTAssertTrue(tabata.position(at: 30) == (2, 20, 20))
         XCTAssertEqual(tabata.roundsDone(afterParts: 3), 2)
+    }
+
+    // MARK: - Options: count-in ticks, voice off
+
+    func testTicksCountInEachChime() {
+        countIn = true
+        manager.start()
+        advance(26)
+        XCTAssertEqual(ticks, 0)
+        advance(1)   // 3 seconds left
+        XCTAssertEqual(ticks, 1)
+        advance(0.5)
+        XCTAssertEqual(ticks, 1, "one tick a second")
+        advance(0.5)
+        advance(1)
+        XCTAssertEqual(ticks, 3)
+        advance(1)
+        XCTAssertEqual(chimes, 1)
+        XCTAssertEqual(ticks, 3, "the chime itself is not a tick")
+
+        advance(27)
+        XCTAssertEqual(ticks, 4, "the next interval is counted in too")
+    }
+
+    func testTicksResumeWhereAPauseLeftThem() {
+        countIn = true
+        manager.start()
+        advance(28)   // a tick at 2 seconds left
+        manager.pause()
+        clock.addTimeInterval(100)
+        manager.resume()
+        advance(0.2)
+        XCTAssertEqual(ticks, 1, "the same second doesn't tick twice")
+        advance(0.8)
+        XCTAssertEqual(ticks, 2)
+    }
+
+    func testNoTicksWhenOffOrForShortIntervals() {
+        manager.start()
+        for _ in 0..<30 { advance(1) }
+        XCTAssertEqual(ticks, 0, "off unless chosen in Settings")
+        manager.stop()
+
+        chimes = 0
+        countIn = true
+        manager.intervalSeconds = 5
+        manager.start()
+        for _ in 0..<20 { advance(1) }
+        XCTAssertEqual(ticks, 0, "5-second intervals would tick nearly all the time")
+        XCTAssertEqual(chimes, 4)
+
+        XCTAssertTrue(ChimeOptions.ticks(remaining: 3, partLength: 10))
+        XCTAssertTrue(ChimeOptions.ticks(remaining: 1, partLength: 10))
+        XCTAssertFalse(ChimeOptions.ticks(remaining: 4, partLength: 10))
+        XCTAssertFalse(ChimeOptions.ticks(remaining: 10, partLength: 10))
+        XCTAssertFalse(ChimeOptions.ticks(remaining: 3, partLength: 9))
+    }
+
+    func testTicksCountInRestToo() {
+        countIn = true
+        manager.intervalSeconds = 40
+        manager.restSeconds = 20
+        manager.start()
+        advance(40)
+        XCTAssertEqual(ticks, 0, "one jump: no second in the count-in was seen")
+        advance(17)
+        advance(1)
+        advance(1)
+        XCTAssertEqual(ticks, 3)
+    }
+
+    func testTickIsShortAndSofterThanTheChime() throws {
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+        let buffer = try XCTUnwrap(ChimeSound.tickBuffer(format: format))
+        let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+        let peak = samples.map(abs).max() ?? 0
+        XCTAssertLessThan(Double(buffer.frameLength) / 44_100, 0.25)
+        XCTAssertGreaterThan(peak, 0.1, "audible")
+        XCTAssertLessThan(peak, ChimeSound.peak * 0.6, "well below the chime")
+        XCTAssertLessThan(samples.suffix(50).map(abs).max()!, 0.02, "no click at the end")
+    }
+
+    func testVoiceOffLeavesOnlyTheChime() {
+        voice = false
+        manager.intervalSeconds = 7   // so the warning doesn't land on a chime
+        manager.autoStopSeconds = { AutoStop.thirtyMinutes.limit }
+        manager.start()
+        advance(1740)
+        XCTAssertTrue(spoken.isEmpty, "not even the auto-stop warning")
+        let chimesBefore = chimes
+        advance(60)
+        XCTAssertFalse(manager.isRunning)
+        XCTAssertEqual(chimes, chimesBefore + 1, "the session still ends with a chime")
+        XCTAssertTrue(spoken.isEmpty)
+    }
+
+    func testOptionsDefaultToVoiceOnAndNoTicks() {
+        let defaults = UserDefaults.standard
+        let saved = (defaults.object(forKey: ChimeOptions.voiceKey), defaults.object(forKey: ChimeOptions.countInKey))
+        defer {
+            defaults.set(saved.0, forKey: ChimeOptions.voiceKey)
+            defaults.set(saved.1, forKey: ChimeOptions.countInKey)
+        }
+        defaults.removeObject(forKey: ChimeOptions.voiceKey)
+        defaults.removeObject(forKey: ChimeOptions.countInKey)
+        XCTAssertTrue(ChimeOptions.voice)
+        XCTAssertFalse(ChimeOptions.countIn)
+        defaults.set(false, forKey: ChimeOptions.voiceKey)
+        defaults.set(true, forKey: ChimeOptions.countInKey)
+        XCTAssertFalse(ChimeOptions.voice)
+        XCTAssertTrue(ChimeOptions.countIn)
     }
 
     // MARK: - Auto-stop
